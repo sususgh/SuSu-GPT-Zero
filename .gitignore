@@ -5,4 +5,7 @@ __pycache__/
 checkpoints/
 *.pt
 *.pth
+*.metrics.jsonl
+versions.json
+data/staging/
 .DS_Store
