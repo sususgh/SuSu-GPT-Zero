@@ -76,6 +76,7 @@ Teacher responses are stored in a separate review queue. They are ineligible for
 - [x] Checkpoint resume and SHA-256 version registry.
 - [x] Local data staging, deduplication and review flags.
 - [x] Teacher-response review queue with no automatic training ingestion.
+- [x] Evidence-led curriculum planner for selecting weak benchmark areas.
 - [x] Basic inference CLI and Streamlit monitoring dashboard.
 - [ ] Execute CI for the latest branch changes and fix any failures.
 - [ ] Curate large, rights-cleared Chinese/English corpora and independent test sets.
