@@ -1,7 +1,8 @@
-"""Train the randomly initialized TinyGPT baseline with a held-out split."""
+"""Train the randomly initialized TinyGPT baseline and record reproducible metrics."""
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import torch
@@ -9,13 +10,15 @@ import torch
 from .data_quality import validate_corpus, validate_manifest
 from .evaluation import estimate_loss
 from .model import TinyGPT
-from .tokenizer import CharTokenizer
+from .tokenizer import CharTokenizer, ChineseTokenizer
+from .versions import register_checkpoint
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--text", type=Path, required=True, help="UTF-8 corpus you have rights to use")
-    parser.add_argument("--manifest", type=Path, help="Optional dataset provenance JSON manifest")
+    parser.add_argument("--manifest", type=Path, help="Optional approved dataset provenance JSON")
+    parser.add_argument("--tokenizer", choices=("char", "zh"), default="zh")
     parser.add_argument("--steps", type=int, default=500)
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--block-size", type=int, default=64)
@@ -27,8 +30,10 @@ def main() -> None:
     parser.add_argument("--eval-interval", type=int, default=50)
     parser.add_argument("--eval-batches", type=int, default=10)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--resume", type=Path, help="Resume from a SuSu-GPT-Zero checkpoint")
+    parser.add_argument("--resume", type=Path, help="Resume from a compatible SuSu-GPT-Zero checkpoint")
     parser.add_argument("--out", type=Path, default=Path("checkpoints/susu-gpt-zero.pt"))
+    parser.add_argument("--metrics-out", type=Path, help="JSONL metrics log; defaults beside checkpoint")
+    parser.add_argument("--version", default="0.1.0", help="Human-readable experiment version")
     args = parser.parse_args()
 
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1 or args.eval_batches < 1:
@@ -40,11 +45,12 @@ def main() -> None:
 
     raw_text = validate_corpus(args.text, min_characters=args.block_size * 2 + 4)
     manifest = validate_manifest(args.text, args.manifest) if args.manifest else None
-    tokenizer = CharTokenizer.from_text(raw_text)
-    encoded = torch.tensor(tokenizer.encode(raw_text), dtype=torch.long)
-    split_at = int(len(encoded) * (1.0 - args.val_fraction))
-    train_data, val_data = encoded[:split_at], encoded[split_at:]
-    for name, split in (("training", train_data), ("validation", val_data)):
+    split_at = int(len(raw_text) * (1.0 - args.val_fraction))
+    train_text, val_text = raw_text[:split_at], raw_text[split_at:]
+    tokenizer = ChineseTokenizer.from_text(train_text) if args.tokenizer == "zh" else CharTokenizer.from_text(train_text)
+    train_ids = torch.tensor(tokenizer.encode(train_text), dtype=torch.long)
+    val_ids = torch.tensor(tokenizer.encode(val_text), dtype=torch.long)
+    for name, split in (("training", train_ids), ("validation", val_ids)):
         if len(split) <= args.block_size + 1:
             parser.error(f"{name} split is too short for block size {args.block_size}")
 
@@ -68,14 +74,18 @@ def main() -> None:
         start_step = int(checkpoint.get("step", 0))
         print(f"resumed from step {start_step}")
 
-    print(f"device={device} | vocab={len(tokenizer.vocabulary)} | train_chars={len(train_data)} | val_chars={len(val_data)}")
+    metrics_path = args.metrics_out or args.out.with_suffix(".metrics.jsonl")
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_path.touch(exist_ok=True)
+    print(f"device={device} | tokenizer={args.tokenizer} | vocab={len(tokenizer.vocabulary)} | train_tokens={len(train_ids)} | val_tokens={len(val_ids)}")
     final_metrics = {}
     for step in range(start_step + 1, start_step + args.steps + 1):
         model.train()
-        starts = torch.randint(0, len(train_data) - args.block_size - 1, (args.batch_size,))
-        x = torch.stack([train_data[i:i + args.block_size] for i in starts]).to(device)
-        y = torch.stack([train_data[i + 1:i + args.block_size + 1] for i in starts]).to(device)
-        _, loss = model(x, y)
+        starts = torch.randint(0, len(train_ids) - args.block_size - 1, (args.batch_size,))
+        x = torch.stack([train_ids[i:i + args.block_size] for i in starts]).to(device)
+        y = torch.stack([train_ids[i + 1:i + args.block_size + 1] for i in starts]).to(device)
+        logits, loss = model(x, y)
+        accuracy = float((logits.argmax(dim=-1) == y).float().mean().item())
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -83,31 +93,41 @@ def main() -> None:
 
         if step == start_step + 1 or step % args.eval_interval == 0 or step == start_step + args.steps:
             final_metrics = estimate_loss(
-                model, train_data, val_data, args.block_size,
+                model, train_ids, val_ids, args.block_size,
                 batch_size=args.batch_size, batches=args.eval_batches, device=device,
             )
+            record = {
+                "step": step, "batch_loss": float(loss.item()), "batch_accuracy": accuracy,
+                **final_metrics, "version": args.version,
+            }
+            with metrics_path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             print(
                 f"step {step:6d} | batch_loss {loss.item():.4f} | "
-                f"train_loss {final_metrics['train_loss']:.4f} | "
                 f"val_loss {final_metrics['validation_loss']:.4f} | "
+                f"val_acc {final_metrics['validation_accuracy']:.4f} | "
                 f"val_ppl {final_metrics['validation_perplexity']:.2f}"
             )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({
-        "format_version": 2,
+    checkpoint_payload = {
+        "format_version": 3,
         "model_state": model.cpu().state_dict(),
         "optimizer_state": optimizer.state_dict(),
         "config": config,
         "tokenizer": tokenizer.to_dict(),
         "step": start_step + args.steps,
         "metrics": final_metrics,
+        "version": args.version,
         "training": {
-            "seed": args.seed, "corpus": str(args.text),
-            "manifest": manifest, "validation_fraction": args.val_fraction,
+            "seed": args.seed, "corpus": str(args.text), "manifest": manifest,
+            "validation_fraction": args.val_fraction, "tokenizer_type": args.tokenizer,
         },
-    }, args.out)
+    }
+    torch.save(checkpoint_payload, args.out)
+    register_checkpoint(args.out, args.version, config, final_metrics, metrics_path)
     print(f"checkpoint saved: {args.out}")
+    print(f"metrics log: {metrics_path}")
     print("Weights were initialized from scratch; this checkpoint contains only this run's learned weights.")
     print("This small baseline is an educational research model, not a general-purpose assistant.")
 
