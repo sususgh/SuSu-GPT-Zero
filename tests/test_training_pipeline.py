@@ -21,12 +21,16 @@ def test_tiny_training_writes_metrics_checkpoint_and_registry(tmp_path: Path):
     rows = [json.loads(line) for line in metrics_path.read_text(encoding="utf-8").splitlines()]
     assert len(rows) == 2
     assert "validation_accuracy" in rows[-1]
-    registry = json.loads((tmp_path / "versions.json").read_text(encoding="utf-8"))
+    registry_path = tmp_path / "versions.json"
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
     assert registry["versions"][0]["version"] == "test-0.0.1"
+    archived = tmp_path / registry["versions"][0]["checkpoint"]
+    assert archived.is_file()
 
     resume_command = command.copy()
     resume_command[resume_command.index("--steps") + 1] = "1"
     resume_command.extend(["--resume", str(checkpoint), "--version", "test-0.0.2"])
     subprocess.run(resume_command, check=True, capture_output=True, text=True)
-    updated = json.loads((tmp_path / "versions.json").read_text(encoding="utf-8"))
+    updated = json.loads(registry_path.read_text(encoding="utf-8"))
     assert len(updated["versions"]) == 2
+    assert (tmp_path / updated["versions"][1]["checkpoint"]).is_file()
