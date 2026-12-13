@@ -47,7 +47,8 @@ The checks are safeguards, not legal advice or a guarantee that personal data ha
 
 - `char`: deterministic character-level baseline.
 - `zh`: experimental Chinese-aware greedy tokenizer. Frequent adjacent CJK pairs/triples become tokens, with character fallback. It is not a production SentencePiece/BPE tokenizer.
-- The trainer keeps a held-out validation split and records train/validation loss, token accuracy and perplexity to a JSONL metrics file.
+- The trainer accepts a separate `--validation-text` file for a truly independent validation corpus; otherwise it falls back to a deterministic tail split. It records both corpus SHA-256 values in checkpoint metadata.
+- Training and validation loss, token accuracy and perplexity are recorded to a JSONL metrics file.
 - The training dashboard reads these logs and displays curves.
 
 Token accuracy is next-token exact-match accuracy, not a measure of general reasoning or factual correctness.
@@ -70,7 +71,7 @@ Teacher responses are stored in a separate review queue. They are ineligible for
 
 - [x] Randomly initialized decoder-only Transformer.
 - [x] Character tokenizer and experimental Chinese-aware tokenizer.
-- [x] Training loop with held-out validation, loss, token accuracy and perplexity.
+- [x] Training loop with held-out or separate independent validation, loss, token accuracy and perplexity.
 - [x] JSONL training metrics for visualization.
 - [x] Checkpoint resume and SHA-256 version registry.
 - [x] Local data staging, deduplication and review flags.
