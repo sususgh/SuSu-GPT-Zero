@@ -7,7 +7,7 @@ from pathlib import Path
 
 import torch
 
-from .data_quality import validate_corpus, validate_manifest
+from .data_quality import sha256_file, validate_corpus, validate_manifest
 from .evaluation import estimate_loss
 from .model import TinyGPT
 from .tokenizer import CharTokenizer, ChineseTokenizer
@@ -18,6 +18,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--text", type=Path, required=True, help="UTF-8 corpus you have rights to use")
     parser.add_argument("--manifest", type=Path, help="Optional approved dataset provenance JSON")
+    parser.add_argument("--validation-text", type=Path, help="Independent UTF-8 validation corpus; if omitted, a tail split is used")
     parser.add_argument("--tokenizer", choices=("char", "zh"), default="zh")
     parser.add_argument("--steps", type=int, default=500)
     parser.add_argument("--batch-size", type=int, default=16)
@@ -45,8 +46,14 @@ def main() -> None:
 
     raw_text = validate_corpus(args.text, min_characters=args.block_size * 2 + 4)
     manifest = validate_manifest(args.text, args.manifest) if args.manifest else None
-    split_at = int(len(raw_text) * (1.0 - args.val_fraction))
-    train_text, val_text = raw_text[:split_at], raw_text[split_at:]
+    if args.validation_text:
+        if args.validation_text.resolve() == args.text.resolve():
+            parser.error("--validation-text must be a separate file from --text")
+        train_text = raw_text
+        val_text = validate_corpus(args.validation_text, min_characters=args.block_size + 2)
+    else:
+        split_at = int(len(raw_text) * (1.0 - args.val_fraction))
+        train_text, val_text = raw_text[:split_at], raw_text[split_at:]
     tokenizer = ChineseTokenizer.from_text(train_text) if args.tokenizer == "zh" else CharTokenizer.from_text(train_text)
     train_ids = torch.tensor(tokenizer.encode(train_text), dtype=torch.long)
     val_ids = torch.tensor(tokenizer.encode(val_text), dtype=torch.long)
