@@ -2,74 +2,88 @@
 
 **A from-scratch language-model research project.** The student model begins with randomly initialized weights. It does not load DeepSeek, Qwen, Llama, or any other pretrained checkpoint.
 
-> This is an early research baseline, not a ChatGPT-level assistant. The goal is to build the complete training stack transparently, one validated milestone at a time.
+> **Version 0.x is a micro language-model experiment, not a general-purpose conversational AI.** It is intended to validate the training pipeline and research workflow, not to compete with ChatGPT.
 
 ## Non-negotiable design rules
 
 - The base/student model is randomly initialized. No pretrained model weights are imported.
-- Teacher models, if later connected, may help propose examples or critique outputs; teacher outputs must be provenance-tagged, reviewed, and never silently treated as truth.
-- Dataset source, license, privacy review, training configuration, evaluation metrics, and checkpoints must be traceable.
-- Keep the from-scratch pretraining path separate from any future adapter/fine-tuning path.
-- Respect privacy, copyright, and dataset licenses.
+- Teacher models may propose examples or critique outputs, but their responses are tagged, reviewed and never silently treated as truth.
+- Dataset source, license, privacy review, training configuration, metrics and checkpoints must be traceable.
+- Data collection only stages candidate records. It never grants copyright permission or auto-approves content for training.
+- Respect privacy, copyright and dataset licenses.
 
-## Quickstart (Windows PowerShell)
+## Windows PowerShell quickstart
 
 Requires Python 3.10+ and PyTorch.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,ui]"
 python -m pytest -q
-python -m susu_gpt_zero.train --text data/tiny_corpus.txt --steps 200 --block-size 32
-python -m susu_gpt_zero.infer --checkpoint checkpoints/susu-gpt-zero.pt --prompt "The "
+
+# Stage local .txt/.md files into a review queue (no auto-approval)
+python -m susu_gpt_zero.collect --source-dir .\incoming-data --out .\data\staging\review_queue.jsonl
+
+# Train from scratch using the experimental Chinese tokenizer
+python -m susu_gpt_zero.train --text .\data\tiny_corpus.txt --tokenizer zh --steps 200 --block-size 32 --version 0.3.0
+
+# Generate text from a saved checkpoint
+python -m susu_gpt_zero.infer --checkpoint .\checkpoints\susu-gpt-zero.pt --prompt "人工智能"
+
+# Open the local training dashboard
+streamlit run ui/dashboard.py
 ```
 
-The included corpus is only a tiny smoke-test sample. It is not enough to produce useful language ability. Replace it only with data you have the right to use.
+The included corpus is a tiny smoke-test sample, not a useful language dataset. Use only material you have permission to train on.
 
-## Dataset provenance gate
+## Data collection and quality review
 
-For any curated corpus, create a JSON manifest next to it, for example:
+`susu-gpt-stage-data` recursively stages UTF-8 `.txt` and `.md` files from a local directory, removes exact duplicates, computes SHA-256 hashes, and flags short or potentially personal-data-containing records. Every staged record has `approved_for_training: false`. A human must verify provenance, license/permission, privacy and content quality before creating an approved training corpus and manifest.
 
-```json
-{
-  "dataset_name": "my-curated-corpus",
-  "source": "documented source or collection method",
-  "license": "license identifier or explicit permission",
-  "sha256": "SHA256_OF_THE_EXACT_TEXT_FILE",
-  "approved_for_training": true,
-  "pii_reviewed": true
-}
+The checks are safeguards, not legal advice or a guarantee that personal data has been detected.
+
+## Tokenizers and metrics
+
+- `char`: deterministic character-level baseline.
+- `zh`: experimental Chinese-aware greedy tokenizer. Frequent adjacent CJK pairs/triples become tokens, with character fallback. It is not a production SentencePiece/BPE tokenizer.
+- The trainer keeps a held-out validation split and records train/validation loss, token accuracy and perplexity to a JSONL metrics file.
+- The training dashboard reads these logs and displays curves.
+
+Token accuracy is next-token exact-match accuracy, not a measure of general reasoning or factual correctness.
+
+## Checkpoints and versions
+
+Each checkpoint stores model weights, optimizer state, tokenizer vocabulary, model configuration, training metadata and evaluation metrics. A `versions.json` registry records version, SHA-256, configuration and metrics.
+
+Resume with the same corpus/tokenizer/model configuration:
+
+```powershell
+python -m susu_gpt_zero.train --text .\data\tiny_corpus.txt --tokenizer zh --steps 200 --block-size 32 --resume .\checkpoints\susu-gpt-zero.pt --out .\checkpoints\susu-gpt-zero-v2.pt --version 0.3.1
 ```
 
-Then train with `--manifest path/to/manifest.json`. The trainer verifies the hash and refuses a manifest that is not explicitly approved or privacy-reviewed. This gate is a basic workflow safeguard, not a legal or privacy certification.
+## Teacher-assisted learning boundary
 
-## Current engineering milestones
+Teacher responses are stored in a separate review queue. They are ineligible for training until a human explicitly sets both `human_approved` and `training_eligible` to true after checking correctness, provenance and safety. The repository currently provides the review data structure, not a connected teacher API client.
 
-- [x] Public project boundary: random initialization only.
-- [x] Minimal decoder-only causal Transformer.
-- [x] Deterministic character tokenizer.
-- [x] Training loop and checkpoint output.
-- [x] Dataset provenance/hash validation module.
-- [x] Held-out validation loss and perplexity reporting.
-- [x] Resume training from a compatible checkpoint.
-- [x] Basic checkpoint inference CLI.
-- [x] GitHub Actions test workflow.
-- [ ] Execute CI and fix any failures before calling this release verified.
-- [ ] Build a curated Chinese/English corpus with documented rights and a train/validation/test split.
-- [ ] Add instruction-format data, teacher review records, and a supervised fine-tuning stage for SuSu GPT-1.
-- [ ] Add math/programming benchmarks and contamination checks.
-- [ ] Add independent chat UI, retrieval-backed knowledge base, and explicitly permissioned web-search tools.
-- [ ] Design SuSu GPT-2 multimodal inputs, reasoning/task-planning evaluation, and safe tool execution.
+## Current milestones
 
-## Roadmap
-
-### SuSu GPT-1
-A stronger text-only student model trained from scratch, followed by supervised instruction tuning on approved examples. Add math and programming curricula, teacher-assisted data review, retrieval, and controlled tool interfaces only after baseline evaluation is stable.
-
-### SuSu GPT-2
-A later multimodal foundation-model research track: image/text data pipelines, modality-specific encoders, reasoning and planning evaluations, tool-use sandboxes, multi-teacher cross-evaluation, and versioned continual training. This is a substantial research and compute step, not a simple upgrade toggle.
+- [x] Randomly initialized decoder-only Transformer.
+- [x] Character tokenizer and experimental Chinese-aware tokenizer.
+- [x] Training loop with held-out validation, loss, token accuracy and perplexity.
+- [x] JSONL training metrics for visualization.
+- [x] Checkpoint resume and SHA-256 version registry.
+- [x] Local data staging, deduplication and review flags.
+- [x] Teacher-response review queue with no automatic training ingestion.
+- [x] Basic inference CLI and Streamlit monitoring dashboard.
+- [ ] Execute CI for the latest branch changes and fix any failures.
+- [ ] Curate large, rights-cleared Chinese/English corpora and independent test sets.
+- [ ] Implement a full human-reviewed instruction fine-tuning pipeline for SuSu GPT-1.
+- [ ] Connect teacher APIs behind explicit user configuration and rate limits.
+- [ ] Build math/programming benchmarks and contamination checks.
+- [ ] Add independent chat UI, retrieval-backed knowledge base and permissioned web search.
+- [ ] Design SuSu GPT-2 multimodal training and safe tool execution.
 
 ## License
 
-MIT applies to original code in this repository. It does not grant rights to third-party datasets; every dataset retains its own license and provenance.
+MIT applies to original code in this repository. It does not grant rights to third-party datasets; each dataset retains its own license and provenance.
