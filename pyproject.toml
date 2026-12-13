@@ -18,6 +18,7 @@ ui = ["streamlit>=1.35"]
 [project.scripts]
 susu-gpt-train = "susu_gpt_zero.train:main"
 susu-gpt-infer = "susu_gpt_zero.infer:main"
+susu-gpt-sft = "susu_gpt_zero.sft:main"
 susu-gpt-stage-data = "susu_gpt_zero.collect:main"
 
 [tool.setuptools.packages.find]
