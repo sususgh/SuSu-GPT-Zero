@@ -1,0 +1,8 @@
+A small language model learns statistical patterns from examples.
+A model predicts the next token from the tokens that came before it.
+Training adjusts neural network weights to reduce prediction error.
+A tokenizer maps text characters to integer identifiers.
+A dataset should have a clear source, license, and quality checks.
+Evaluation measures whether a model generalizes beyond its training examples.
+A low training loss does not prove that a model understands the world.
+A reliable experiment records its configuration, random seed, and checkpoint.
