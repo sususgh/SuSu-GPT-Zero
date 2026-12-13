@@ -7,7 +7,8 @@ from pathlib import Path
 import torch
 
 from .model import TinyGPT
-from .tokenizer import CharTokenizer
+from .tokenizer import tokenizer_from_dict
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -20,18 +21,16 @@ def main() -> None:
         parser.error("--max-new-tokens must be positive and --temperature must be > 0")
 
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
-    tokenizer = CharTokenizer.from_dict(checkpoint["tokenizer"])
+    tokenizer = tokenizer_from_dict(checkpoint["tokenizer"])
     config = checkpoint["config"]
     model = TinyGPT(**config)
     model.load_state_dict(checkpoint["model_state"])
     model.eval()
-    try:
-        prompt_ids = tokenizer.encode(args.prompt)
-    except ValueError as exc:
-        parser.error(str(exc))
+    prompt_ids = tokenizer.encode(args.prompt)
     tokens = torch.tensor([prompt_ids], dtype=torch.long)
     generated = model.generate(tokens, args.max_new_tokens, args.temperature)[0].tolist()
     print(tokenizer.decode(generated))
+
 
 if __name__ == "__main__":
     main()
