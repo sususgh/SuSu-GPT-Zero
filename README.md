@@ -63,6 +63,24 @@ Resume with the same corpus/tokenizer/model configuration:
 python -m susu_gpt_zero.train --text .\data\tiny_corpus.txt --tokenizer zh --steps 200 --block-size 32 --resume .\checkpoints\susu-gpt-zero.pt --out .\checkpoints\susu-gpt-zero-v2.pt --version 0.3.1
 ```
 
+## Supervised fine-tuning (SFT)
+
+SFT starts from an existing SuSu GPT checkpoint that was trained from random initialization. It does not import teacher-model weights. The JSONL dataset uses one object per line with non-empty `prompt` and `response` strings. Only response-token targets contribute to the supervised loss; instruction/prompt tokens are masked. Training and validation files must be separate.
+
+Example record:
+
+```json
+{"prompt":"用中文解释什么是递归。","response":"递归是一种……"}
+```
+
+Run response-only SFT:
+
+```powershell
+susu-gpt-sft --checkpoint .\\checkpoints\\susu-gpt-zero.pt --train-jsonl .\\data\\sft_train.jsonl --validation-jsonl .\\data\\sft_validation.jsonl --steps 200 --batch-size 4 --version 0.4.0 --out .\\checkpoints\\susu-gpt-sft.pt
+```
+
+The SFT checkpoint records the base checkpoint hash, training/validation dataset hashes, record counts, metrics and version archive. This is a supervised fine-tuning foundation, not evidence of GPT-5/GPT-6-level capability. Dataset rights, provenance and human review remain the operator's responsibility.
+
 ## Teacher-assisted learning boundary
 
 Teacher responses are stored in a separate review queue. They are ineligible for training until a human explicitly sets both `human_approved` and `training_eligible` to true after checking correctness, provenance and safety. The repository currently provides the review data structure, not a connected teacher API client.
@@ -80,7 +98,7 @@ Teacher responses are stored in a separate review queue. They are ineligible for
 - [x] Basic inference CLI and Streamlit monitoring dashboard.
 - [ ] Execute CI for the latest branch changes and fix any failures.
 - [ ] Curate large, rights-cleared Chinese/English corpora and independent test sets.
-- [ ] Implement a full human-reviewed instruction fine-tuning pipeline for SuSu GPT-1.
+- [x] Implement response-only supervised fine-tuning from a scratch-trained checkpoint, with a separate held-out instruction set and provenance hashes.
 - [ ] Connect teacher APIs behind explicit user configuration and rate limits.
 - [ ] Build math/programming benchmarks and contamination checks.
 - [ ] Add independent chat UI, retrieval-backed knowledge base and permissioned web search.
