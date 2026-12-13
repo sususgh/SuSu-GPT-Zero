@@ -128,6 +128,9 @@ def main() -> None:
         "version": args.version,
         "training": {
             "seed": args.seed, "corpus": str(args.text), "manifest": manifest,
+            "corpus_sha256": sha256_file(args.text),
+            "validation_corpus": str(args.validation_text) if args.validation_text else None,
+            "validation_sha256": sha256_file(args.validation_text) if args.validation_text else None,
             "validation_fraction": args.val_fraction, "tokenizer_type": args.tokenizer,
         },
     }
