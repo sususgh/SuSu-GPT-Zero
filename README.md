@@ -81,6 +81,27 @@ susu-gpt-sft --checkpoint .\\checkpoints\\susu-gpt-zero.pt --train-jsonl .\\data
 
 The SFT checkpoint records the base checkpoint hash, training/validation dataset hashes, record counts, metrics and version archive. This is a supervised fine-tuning foundation, not evidence of GPT-5/GPT-6-level capability. Dataset rights, provenance and human review remain the operator's responsibility.
 
+## Held-out Benchmark Lab
+
+The benchmark runner evaluates a saved SuSu GPT checkpoint against a separate JSONL test set. It reports exact-match accuracy and diagnostic character F1 overall and by category: `math`, `programming`, `chinese`, and `reasoning`.
+
+Each JSONL line must contain:
+```json
+{"category":"math","prompt":"What is 1 + 1? Reply with only the result.","reference":"2"}
+{"category":"programming","prompt":"What does Python len('abc') return? Reply with only the result.","reference":"3"}
+{"category":"chinese","prompt":"用一句话解释递归。","reference":"递归是函数或过程调用自身的一种方法。"}
+{"category":"reasoning","prompt":"All roses are flowers. Are all roses plants? Reply yes or no.","reference":"yes"}
+```
+
+These lines illustrate the format only; create a separately curated, rights-cleared evaluation set with verified references. Do not copy evaluation items into training/SFT data. Keep benchmark files read-only and restrict access to answer keys where appropriate.
+
+Run evaluation:
+```powershell
+susu-gpt-benchmark --checkpoint .\\checkpoints\\susu-gpt-sft.pt --dataset .\\data\\benchmark_test.jsonl --out .\\reports\\benchmark.json --max-new-tokens 96
+```
+
+The report records checkpoint and dataset SHA-256 hashes, per-category sample counts, exact-match accuracy, character F1, and individual predictions. Exact match is intentionally strict; character F1 is only a surface-overlap diagnostic and does not establish semantic correctness. The current benchmark is a small-model research instrument, not a GPT-5/GPT-6 capability certification.
+
 ## Teacher-assisted learning boundary
 
 Teacher responses are stored in a separate review queue. They are ineligible for training until a human explicitly sets both `human_approved` and `training_eligible` to true after checking correctness, provenance and safety. The repository currently provides the review data structure, not a connected teacher API client.
