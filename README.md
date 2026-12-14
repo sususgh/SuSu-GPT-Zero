@@ -37,6 +37,32 @@ streamlit run ui/dashboard.py
 
 The included corpus is a tiny smoke-test sample, not a useful language dataset. Use only material you have permission to train on.
 
+## Training Control Center
+
+Launch the independent local dashboard:
+
+\`\`\`powershell
+python -m pip install -e ".[ui]"
+streamlit run ui/dashboard.py
+\`\`\`
+
+The Control Center provides:
+- Live JSONL telemetry for dataset ingestion, training steps, validation metrics, pause/resume/stop events and process logs.
+- Local pretraining launch with configurable corpus, validation corpus, tokenizer, batch size, context length, evaluation interval and checkpoint version.
+- Cooperative pause/resume and graceful stop. A stop request is checked between optimizer steps; the trainer writes its current checkpoint before exiting. It is not a hard process kill.
+- Teacher API configuration status and request lifecycle events (started/succeeded/failed) when the improvement command is launched from the dashboard.
+- Checkpoint registry history, per-language benchmark changes, promotion decisions and category/language regression explanations.
+
+The teacher diagnostic form runs the benchmark/error analysis and, if the three \`SUSU_TEACHER_*\` environment variables are configured, requests candidate examples. Teacher outputs remain untrusted and are written to the human-review queue. The dashboard does not display or persist API secrets.
+
+For manual teacher diagnostics, pass the run's event file to the orchestrator:
+
+\`\`\`powershell
+susu-gpt-improve --baseline .\\checkpoints\\susu-gpt-zero.pt --benchmark .\\data\\benchmark_test.jsonl --work-dir .\\runs\\manual-review --events-out .\\runs\\manual-review\\events.jsonl
+\`\`\`
+
+The dashboard reads local files under the project directory. Keep the dashboard bound to localhost unless remote access is explicitly secured. Do not expose it directly to the public internet.
+
 ## Data collection and quality review
 
 `susu-gpt-stage-data` recursively stages UTF-8 `.txt` and `.md` files from a local directory, removes exact duplicates, computes SHA-256 hashes, and flags short or potentially personal-data-containing records. Every staged record has `approved_for_training: false`. A human must verify provenance, license/permission, privacy and content quality before creating an approved training corpus and manifest.
