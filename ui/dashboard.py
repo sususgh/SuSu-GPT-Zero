@@ -63,6 +63,7 @@ def live_monitor():
     state = read_json(control_path, {"command": "run"})
     proc = st.session_state.get("training_process")
     running = proc is not None and proc.poll() is None
+    controllable = running and st.session_state.get("process_mode", "training") == "training"
     status = "运行中" if running and state.get("command") == "run" else (
         "已暂停" if running and state.get("command") == "pause" else
         "正在停止" if running and state.get("command") == "stop" else
@@ -77,13 +78,13 @@ def live_monitor():
     d.metric("准确率", f"{acc:.2%}" if isinstance(acc, (int, float)) else "—")
     st.caption(f"任务目录：{run_dir}")
     col1, col2, col3 = st.columns(3)
-    if col1.button("⏸ 暂停", disabled=not running or state.get("command") == "pause", key="pause_job"):
+    if col1.button("⏸ 暂停", disabled=not controllable or state.get("command") == "pause", key="pause_job"):
         write_control(control_path, "pause")
         st.rerun()
-    if col2.button("▶ 恢复", disabled=not running or state.get("command") != "pause", key="resume_job"):
+    if col2.button("▶ 恢复", disabled=not controllable or state.get("command") != "pause", key="resume_job"):
         write_control(control_path, "run")
         st.rerun()
-    if col3.button("■ 请求停止并保存检查点", disabled=not running, key="stop_job"):
+    if col3.button("■ 请求停止并保存检查点", disabled=not controllable, key="stop_job"):
         write_control(control_path, "stop")
         st.rerun()
     if metrics:
@@ -164,6 +165,7 @@ if start:
         with log_path.open("w", encoding="utf-8") as log:
             process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
         st.session_state["training_process"] = process
+        st.session_state["process_mode"] = "training"
         st.session_state["run_dir"] = str(run_dir)
         st.success(f"训练进程已启动，PID={process.pid}")
         st.rerun()
@@ -208,6 +210,7 @@ if run_improvement:
         with log_path.open("w", encoding="utf-8") as log:
             process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
         st.session_state["training_process"] = process
+        st.session_state["process_mode"] = "improvement"
         st.session_state["run_dir"] = str(run_dir)
         st.success(f"自主改进诊断已启动，PID={process.pid}")
         st.rerun()
