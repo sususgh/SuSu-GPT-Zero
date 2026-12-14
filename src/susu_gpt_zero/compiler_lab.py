@@ -25,7 +25,7 @@ MAX_SOURCE_BYTES = 128_000
 
 
 def run_code(language: str, source: str, *, timeout_seconds: int = 8,
-             docker_executable: str = "docker") -> dict:
+             input_text: str = "", docker_executable: str = "docker") -> dict:
     if language not in LANGUAGE_RUNNERS:
         raise ValueError(f"unsupported sandbox language: {language}")
     if not isinstance(source, str) or not source.strip():
@@ -49,7 +49,7 @@ def run_code(language: str, source: str, *, timeout_seconds: int = 8,
             "--workdir", "/workspace", image, *command,
         ]
         try:
-            completed = subprocess.run(args, capture_output=True, text=True,
+            completed = subprocess.run(args, input=input_text, capture_output=True, text=True,
                                        timeout=timeout_seconds, check=False)
             return {
                 "status": "passed" if completed.returncode == 0 else "failed",
