@@ -161,7 +161,7 @@ Artifacts include `baseline-report.json`, `error-analysis.json`, optional `teach
 
 ## Teacher-assisted learning boundary
 
-Teacher responses are stored in a separate review queue. They are ineligible for training until a human explicitly sets both `human_approved` and `training_eligible` to true after checking correctness, provenance and safety. The repository currently provides the review data structure, not a connected teacher API client.
+Teacher responses can be requested through the optional OpenAI-compatible HTTPS client in the Self-Improvement Engine. They are stored in a separate review queue and are never eligible for training until a human checks correctness, provenance, privacy and safety, then creates a separately approved dataset with a matching SHA-256 manifest.
 
 ## Current milestones
 
@@ -174,11 +174,11 @@ Teacher responses are stored in a separate review queue. They are ineligible for
 - [x] Teacher-response review queue with no automatic training ingestion.
 - [x] Evidence-led curriculum planner for selecting weak benchmark areas.
 - [x] Basic inference CLI and Streamlit monitoring dashboard.
-- [ ] Execute CI for the latest branch changes and fix any failures.
+- [ ] Execute CI for the latest branch head and fix any failures before merge.
 - [ ] Curate large, rights-cleared Chinese/English corpora and independent test sets.
 - [x] Implement response-only supervised fine-tuning from a scratch-trained checkpoint, with a separate held-out instruction set and provenance hashes.
-- [ ] Connect teacher APIs behind explicit user configuration and rate limits.
-- [ ] Build math/programming benchmarks and contamination checks.
+- [x] Add an optional OpenAI-compatible teacher API client behind explicit environment configuration; provider-side rate limits still apply.
+- [x] Add initial category- and language-aware math/programming/Chinese/reasoning benchmark runner; larger contamination-controlled test sets remain future work.
 - [ ] Add independent chat UI, retrieval-backed knowledge base and permissioned web search.
 - [ ] Design SuSu GPT-2 multimodal training and safe tool execution.
 
