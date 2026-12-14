@@ -8,7 +8,7 @@ import random
 
 import torch
 
-from .data_quality import sha256_file, validate_manifest
+from .control import emit_event, wait_if_paused\nfrom .data_quality import sha256_file, validate_manifest
 from .model import TinyGPT
 from .tokenizer import tokenizer_from_dict
 from .versions import register_checkpoint
@@ -106,7 +106,7 @@ def main() -> None:
     parser.add_argument("--eval-interval", type=int, default=25)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--version", default="0.4.0")
-    parser.add_argument("--out", type=Path, default=Path("checkpoints/susu-gpt-sft.pt"))
+    parser.add_argument("--out", type=Path, default=Path("checkpoints/susu-gpt-sft.pt"))\n    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")\n    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
     args = parser.parse_args()
     if min(args.steps, args.batch_size, args.eval_interval) < 1 or args.lr <= 0:
         parser.error("steps, batch-size, eval-interval and learning rate must be positive")
@@ -165,7 +165,7 @@ def main() -> None:
         "optimizer_state": optimizer.state_dict(),
         "config": config,
         "tokenizer": tokenizer.to_dict(),
-        "step": int(checkpoint.get("step", 0)) + args.steps,
+        "step": int(checkpoint.get("step", 0)) + completed_steps,
         "version": args.version,
         "metrics": final_metrics,
         "training": {
@@ -184,7 +184,7 @@ def main() -> None:
     }
     torch.save(payload, args.out)
     register_checkpoint(args.out, args.version, config, final_metrics, metrics_path)
-    print(f"SFT checkpoint saved: {args.out}")
+    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)\n    print(f"SFT checkpoint saved: {args.out}")
     print("Only response tokens contribute to the supervised loss; base weights originated from the supplied scratch-trained checkpoint.")
 
 
