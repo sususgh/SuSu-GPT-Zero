@@ -181,6 +181,37 @@ if teacher_events:
 else:
     st.info("尚无教师 API 请求事件。")
 
+with st.form("start_improvement"):
+    baseline_path = st.text_input("基线检查点", value="checkpoints/susu-gpt-zero.pt")
+    benchmark_path = st.text_input("独立 Benchmark JSONL", value="data/benchmark_test.jsonl")
+    run_improvement = st.form_submit_button("🔬 启动教师诊断与自主改进评测")
+if run_improvement:
+    baseline = Path(baseline_path).expanduser()
+    benchmark = Path(benchmark_path).expanduser()
+    if not baseline.is_absolute():
+        baseline = (ROOT / baseline).resolve()
+    if not benchmark.is_absolute():
+        benchmark = (ROOT / benchmark).resolve()
+    if not baseline.is_file() or not benchmark.is_file():
+        st.error("基线检查点或 Benchmark 文件不存在。")
+    else:
+        run_id = time.strftime("%Y%m%d-%H%M%S") + "-improve-" + uuid.uuid4().hex[:6]
+        run_dir = RUNS / run_id
+        run_dir.mkdir(parents=True)
+        events_path = run_dir / "events.jsonl"
+        log_path = run_dir / "process.log"
+        command = [
+            sys.executable, "-m", "susu_gpt_zero.self_improvement",
+            "--baseline", str(baseline), "--benchmark", str(benchmark),
+            "--work-dir", str(run_dir), "--events-out", str(events_path),
+        ]
+        with log_path.open("w", encoding="utf-8") as log:
+            process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        st.session_state["training_process"] = process
+        st.session_state["run_dir"] = str(run_dir)
+        st.success(f"自主改进诊断已启动，PID={process.pid}")
+        st.rerun()
+
 st.divider()
 st.subheader("模型版本与晋级历史")
 registry = read_json(CHECKPOINTS / "versions.json", {"versions": []})
