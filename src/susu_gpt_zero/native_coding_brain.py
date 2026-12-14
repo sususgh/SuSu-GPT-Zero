@@ -48,6 +48,11 @@ class NativeCodingBrain:
             ) from exc
         if not token_ids:
             raise NativeCodingError("The native coding prompt encoded to zero tokens")
+        if len(token_ids) > self.model.block_size:
+            raise NativeCodingError(
+                f"Coding prompt uses {len(token_ids)} tokens but checkpoint context is "
+                f"{self.model.block_size}; retrain with a larger --block-size and matching tokenizer."
+            )
 
         tokens = torch.tensor([token_ids], dtype=torch.long)
         generated: list[int] = []
