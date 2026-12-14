@@ -117,7 +117,7 @@ def main() -> None:
                 **final_metrics, "version": args.version,
             }
             with metrics_path.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             emit_event(args.events_out, "training_metric", **record)
             print(
                 f"step {step:6d} | batch_loss {loss.item():.4f} | "
