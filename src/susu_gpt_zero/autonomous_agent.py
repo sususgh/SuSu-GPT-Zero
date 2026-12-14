@@ -26,6 +26,7 @@ class CodingTask:
     language: str | None = None
     max_repair_attempts: int = 2
     timeout_seconds: int = 8
+    test_cases: list[dict] | None = None
 
     def validate(self) -> None:
         if not self.task_id.strip() or not self.description.strip():
@@ -36,6 +37,12 @@ class CodingTask:
             raise ValueError("max_repair_attempts must be between 0 and 5")
         if not 1 <= self.timeout_seconds <= 30:
             raise ValueError("timeout_seconds must be between 1 and 30")
+        if self.test_cases is not None:
+            if not self.test_cases:
+                raise ValueError("test_cases must contain at least one independent fixture")
+            for index, case in enumerate(self.test_cases):
+                if not isinstance(case, dict) or not isinstance(case.get("stdin", ""), str) or not isinstance(case.get("stdout"), str):
+                    raise ValueError(f"test_cases[{index}] requires string stdin and stdout fields")
 
 
 @dataclass
@@ -67,6 +74,8 @@ def run_agent(
     repairer: Repairer,
     candidate_queue: Path,
     event_log: Path | None = None,
+    success_log: Path | None = None,
+    failure_log: Path | None = None,
 ) -> AgentResult:
     """Plan -> sandbox -> diagnose/repair loop -> unapproved SFT candidate."""
     task.validate()
@@ -89,12 +98,36 @@ def run_agent(
         raise ValueError("planner returned empty source code")
 
     attempts = 0
+    initial_source = source
+    attempt_history = []
     event("task_planned", language=language, source_sha256=hashlib.sha256(source.encode()).hexdigest())
     while True:
-        execution = run_code(language, source, timeout_seconds=task.timeout_seconds)
-        expected = task.acceptance_stdout
-        actual = execution.get("stdout", "")
-        passed = execution.get("status") == "passed" and actual == expected
+        fixtures = task.test_cases or [{"stdin": "", "stdout": task.acceptance_stdout}]
+        case_results = [
+            run_code(language, source, timeout_seconds=task.timeout_seconds,
+                     input_text=fixture.get("stdin", ""))
+            for fixture in fixtures
+        ]
+        case_checks = [
+            result.get("status") == "passed" and result.get("stdout", "") == fixture["stdout"]
+            for fixture, result in zip(fixtures, case_results)
+        ]
+        passed = all(case_checks)
+        execution = {
+            "status": "passed" if passed else "failed",
+            "returncode": 0 if passed else next(
+                (result.get("returncode") for result, ok in zip(case_results, case_checks) if not ok), 1
+            ),
+            "stdout": "\\n".join(result.get("stdout", "") for result in case_results),
+            "stderr": "\\n".join(result.get("stderr", "") for result in case_results),
+            "sandbox": "docker-network-disabled",
+            "cases": [
+                {"index": index, "passed": ok, "expected_stdout": fixtures[index]["stdout"],
+                 "execution": result}
+                for index, (result, ok) in enumerate(zip(case_results, case_checks))
+            ],
+        }
+        attempt_history.append({"attempt": attempts, "source": source, "execution": execution, "passed": passed})
         event("sandbox_result", attempt=attempts, status=execution.get("status"),
               returncode=execution.get("returncode"), acceptance_passed=passed)
         if passed:
@@ -143,6 +176,22 @@ def run_agent(
     else:
         event("task_requires_human_review", attempts=attempts, diagnosis=diagnosis)
 
+    analysis_record = {
+        "task": asdict(task),
+        "language": language,
+        "status": status,
+        "initial_source": initial_source,
+        "final_source": source,
+        "attempts": attempts,
+        "attempt_history": attempt_history,
+        "diagnosis": diagnosis,
+        "human_approved": False,
+        "training_eligible": False,
+    }
+    destination = success_log if status == "passed" else failure_log
+    if destination:
+        _append_jsonl(destination, analysis_record)
+
     return AgentResult(
         task_id=task.task_id, language=language, status=status,
         attempts=attempts, source=source, execution=execution,
@@ -161,6 +210,8 @@ def main() -> None:
     parser.add_argument("--max-new-tokens", type=int, default=384)
     parser.add_argument("--candidate-queue", type=Path, default=Path("data/review/coding_candidates.jsonl"))
     parser.add_argument("--events", type=Path, default=Path("runs/coding-agent/events.jsonl"))
+    parser.add_argument("--success-log", type=Path, default=Path("runs/coding-agent/successes.jsonl"))
+    parser.add_argument("--failure-log", type=Path, default=Path("runs/coding-agent/failures.jsonl"))
     args = parser.parse_args()
     task_data = json.loads(args.task.read_text(encoding="utf-8"))
     task = CodingTask(**task_data)
@@ -188,7 +239,8 @@ def main() -> None:
         repairer = no_repair
 
     result = run_agent(task, planner=planner, repairer=repairer,
-                       candidate_queue=args.candidate_queue, event_log=args.events)
+                       candidate_queue=args.candidate_queue, event_log=args.events,
+                       success_log=args.success_log, failure_log=args.failure_log)
     print(json.dumps(asdict(result), ensure_ascii=False, indent=2))
     raise SystemExit(0 if result.status == "passed" else 1)
 
