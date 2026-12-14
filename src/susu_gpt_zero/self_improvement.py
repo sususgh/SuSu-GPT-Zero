@@ -78,7 +78,7 @@ def build_review_queue(candidates: list[dict], output: Path) -> dict:
             issues.append("duplicate_candidate")
         seen.add(fingerprint)
         hard_errors = [issue for issue in issues if not issue.startswith("quality:")]
-        quality_flags = [issue for issue in issues if issue.startswith("quality:")]
+        quality_flags = [issue for issue in issues if issue.startswith("quality:") or issue == "duplicate_candidate"]
         queue.append({
             **item,
             "candidate_sha256": fingerprint,
