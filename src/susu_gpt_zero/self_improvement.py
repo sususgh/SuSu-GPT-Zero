@@ -62,7 +62,7 @@ def validate_candidate(record: dict) -> list[str]:
     if not issues:
         for field in ("prompt", "response"):
             quality = review_text(record[field])
-            issues.extend(f"{field}:{flag}" for flag in quality["flags"])
+            issues.extend(f"quality:{field}:{flag}" for flag in quality["flags"])
     return issues
 
 
@@ -76,13 +76,16 @@ def build_review_queue(candidates: list[dict], output: Path) -> dict:
         if fingerprint in seen:
             issues.append("duplicate_candidate")
         seen.add(fingerprint)
+        hard_errors = [issue for issue in issues if not issue.startswith("quality:")]
+        quality_flags = [issue for issue in issues if issue.startswith("quality:")]
         queue.append({
             **item,
             "candidate_sha256": fingerprint,
-            "quality_issues": sorted(set(issues)),
+            "quality_issues": sorted(set(quality_flags)),
+            "validation_errors": sorted(set(hard_errors)),
             "human_approved": False,
             "training_eligible": False,
-            "review_status": "rejected" if issues else "pending_human_review",
+            "review_status": "rejected" if hard_errors else "pending_human_review",
         })
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", encoding="utf-8") as stream:
@@ -104,7 +107,7 @@ def request_teacher_candidates(endpoint: str, model: str, api_key: str,
         "messages": [
             {"role": "system", "content": (
                 "Create original teaching examples for a small language-model training review queue. "
-                "Return only a JSON array. Each object must have category, prompt, response; "
+                "Return a JSON object with a candidates array. Each candidate must have category, prompt, response; "
                 "for programming include language. Do not copy benchmark questions or reveal answer keys."
             )},
             {"role": "user", "content": json.dumps({
