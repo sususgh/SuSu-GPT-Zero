@@ -10,6 +10,8 @@ import unicodedata
 
 import torch
 
+from .languages import LANGUAGES
+
 from .model import TinyGPT
 from .tokenizer import tokenizer_from_dict
 from .versions import sha256_file
@@ -37,7 +39,14 @@ def load_benchmark(path: Path) -> list[dict[str, str]]:
             raise ValueError(f"{path}:{line_no}: prompt must be non-empty")
         if not isinstance(reference, str) or not reference.strip():
             raise ValueError(f"{path}:{line_no}: reference must be non-empty")
-        records.append({"category": category, "prompt": prompt.strip(), "reference": reference.strip()})
+        language = item.get("language")
+        if category == "programming":
+            if language not in LANGUAGES:
+                raise ValueError(f"{path}:{line_no}: programming records require a supported 'language' slug")
+        elif language is not None:
+            raise ValueError(f"{path}:{line_no}: language is only valid for programming records")
+        records.append({"category": category, "prompt": prompt.strip(), "reference": reference.strip(),
+                        **({"language": language} if language else {})})
     if not records:
         raise ValueError("benchmark contains no records")
     return records
@@ -52,6 +61,7 @@ def score_predictions(records: list[dict[str, str]], predictions: list[str]) -> 
     if len(records) != len(predictions):
         raise ValueError("record and prediction counts differ")
     groups: dict[str, list[dict]] = defaultdict(list)
+    language_groups: dict[str, list[dict]] = defaultdict(list)
     for record, prediction in zip(records, predictions):
         expected = normalize(record["reference"])
         actual = normalize(prediction)
@@ -61,7 +71,10 @@ def score_predictions(records: list[dict[str, str]], predictions: list[str]) -> 
         precision = overlap / len(actual_chars) if actual_chars else 0.0
         recall = overlap / len(expected_chars) if expected_chars else 0.0
         f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-        groups[record["category"]].append({"exact_match": int(exact), "char_f1": f1})
+        score = {"exact_match": int(exact), "char_f1": f1}
+        groups[record["category"]].append(score)
+        if record.get("language"):
+            language_groups[record["language"]].append(score)
     def summarize(items):
         return {
             "samples": len(items),
@@ -72,6 +85,7 @@ def score_predictions(records: list[dict[str, str]], predictions: list[str]) -> 
     return {
         "overall": summarize(all_scores),
         "categories": {name: summarize(groups[name]) for name in sorted(groups)},
+        "languages": {name: summarize(language_groups[name]) for name in sorted(language_groups)},
         "metric_note": "Exact match is strict after Unicode normalization, whitespace removal and punctuation removal. Character F1 is a diagnostic overlap metric, not semantic correctness.",
     }
 
