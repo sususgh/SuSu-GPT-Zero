@@ -113,8 +113,6 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("checkpoints/susu-gpt-sft.pt"))
     parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")
     parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
-    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")
-    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
     args = parser.parse_args()
     if min(args.steps, args.batch_size, args.eval_interval) < 1 or args.lr <= 0:
         parser.error("steps, batch-size, eval-interval and learning rate must be positive")
@@ -168,8 +166,8 @@ def main() -> None:
                 "version": args.version, "objective": "response_only_supervised_finetuning",
             }
             with metrics_path.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, ensure_ascii=False) + "
-")
+                stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
+            emit_event(args.events_out, "training_metric", **record)
             print(f"step {step:5d} | sft_loss {loss.item():.4f} | val_loss {final_metrics['validation_loss']:.4f} | val_acc {final_metrics['validation_accuracy']:.4f}")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -198,7 +196,6 @@ def main() -> None:
     }
     torch.save(payload, args.out)
     register_checkpoint(args.out, args.version, config, final_metrics, metrics_path)
-    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)
     emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)
     print(f"SFT checkpoint saved: {args.out}")
     print("Only response tokens contribute to the supervised loss; base weights originated from the supplied scratch-trained checkpoint.")
