@@ -129,6 +129,7 @@ def main() -> None:
     train_examples = [encode_sft_record(item, tokenizer, block_size) for item in train_records]
     validation_examples = [encode_sft_record(item, tokenizer, block_size) for item in validation_records]
 
+    emit_event(args.events_out, "training_data_loaded", train_records=len(train_records), validation_records=len(validation_records), train_sha256=sha256_file(args.train_jsonl), validation_sha256=sha256_file(args.validation_jsonl))
     torch.manual_seed(args.seed)
     random.seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
