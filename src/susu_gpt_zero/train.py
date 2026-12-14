@@ -7,7 +7,8 @@ from pathlib import Path
 
 import torch
 
-from .control import emit_event, wait_if_paused\nfrom .data_quality import sha256_file, validate_corpus, validate_manifest
+from .control import emit_event, wait_if_paused
+from .data_quality import sha256_file, validate_corpus, validate_manifest
 from .evaluation import estimate_loss
 from .model import TinyGPT
 from .tokenizer import CharTokenizer, ChineseTokenizer
@@ -34,7 +35,11 @@ def main() -> None:
     parser.add_argument("--resume", type=Path, help="Resume from a compatible SuSu-GPT-Zero checkpoint")
     parser.add_argument("--out", type=Path, default=Path("checkpoints/susu-gpt-zero.pt"))
     parser.add_argument("--metrics-out", type=Path, help="JSONL metrics log; defaults beside checkpoint")
-    parser.add_argument("--version", default="0.1.0", help="Human-readable experiment version")\n    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")\n    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
+    parser.add_argument("--version", default="0.1.0", help="Human-readable experiment version")
+    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")
+    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
+    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")
+    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
     args = parser.parse_args()
 
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1 or args.eval_batches < 1:
@@ -86,7 +91,11 @@ def main() -> None:
     metrics_path.touch(exist_ok=True)
     print(f"device={device} | tokenizer={args.tokenizer} | vocab={len(tokenizer.vocabulary)} | train_tokens={len(train_ids)} | val_tokens={len(val_ids)}")
     final_metrics = {}
+    emit_event(args.events_out, "training_started", mode="pretrain", version=args.version, total_steps=args.steps, start_step=start_step, device=device, tokenizer=args.tokenizer)
+    completed_steps = 0
     for step in range(start_step + 1, start_step + args.steps + 1):
+        if not wait_if_paused(args.control_file, args.events_out):
+            break
         model.train()
         starts = torch.randint(0, len(train_ids) - args.block_size - 1, (args.batch_size,))
         x = torch.stack([train_ids[i:i + args.block_size] for i in starts]).to(device)
@@ -97,6 +106,7 @@ def main() -> None:
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
+        completed_steps += 1
 
         if step == start_step + 1 or step % args.eval_interval == 0 or step == start_step + args.steps:
             final_metrics = estimate_loss(
@@ -108,7 +118,8 @@ def main() -> None:
                 **final_metrics, "version": args.version,
             }
             with metrics_path.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+                stream.write(json.dumps(record, ensure_ascii=False) + "
+")
             print(
                 f"step {step:6d} | batch_loss {loss.item():.4f} | "
                 f"val_loss {final_metrics['validation_loss']:.4f} | "
@@ -136,7 +147,9 @@ def main() -> None:
     }
     torch.save(checkpoint_payload, args.out)
     register_checkpoint(args.out, args.version, config, final_metrics, metrics_path)
-    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)\n    print(f"checkpoint saved: {args.out}")
+    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)
+    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)
+    print(f"checkpoint saved: {args.out}")
     print(f"metrics log: {metrics_path}")
     print("Weights were initialized from scratch; this checkpoint contains only this run's learned weights.")
     print("This small baseline is an educational research model, not a general-purpose assistant.")
