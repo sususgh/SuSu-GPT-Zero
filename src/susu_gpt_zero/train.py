@@ -64,6 +64,7 @@ def main() -> None:
         if len(split) <= args.block_size + 1:
             parser.error(f"{name} split is too short for block size {args.block_size}")
 
+    emit_event(args.events_out, "training_data_loaded", train_tokens=len(train_ids), validation_tokens=len(val_ids), corpus_sha256=sha256_file(args.text))
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     config = {
