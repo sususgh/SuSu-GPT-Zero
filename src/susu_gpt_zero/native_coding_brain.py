@@ -62,8 +62,8 @@ class NativeCodingBrain:
 
     @staticmethod
     def _parse_response(text: str, required_language: str | None = None) -> tuple[str, str]:
-        language_match = re.search(r"(?im)^\\s*LANGUAGE\\s*:\\s*([a-zA-Z0-9_+#.-]+)\\s*$", text)
-        source_match = re.search(r"(?im)^\\s*SOURCE\\s*:\\s*\\n", text)
+        language_match = re.search(r"(?im)^\s*LANGUAGE\s*:\s*([a-zA-Z0-9_+#.-]+)\s*$", text)
+        source_match = re.search(r"(?im)^\s*SOURCE\s*:\s*\n", text)
         if not language_match or not source_match:
             raise NativeCodingError(
                 "Native model output did not follow the required LANGUAGE: ... / SOURCE: ... format"
@@ -78,9 +78,9 @@ class NativeCodingBrain:
                 f"Native model selected {language}, but task requires {required_language}"
             )
         source = text[source_match.end():]
-        source = re.split(r"(?im)^\\s*<END>\\s*$", source, maxsplit=1)[0].strip()
-        source = re.sub(r"^\\s*```[a-zA-Z0-9_+-]*\\s*\\n", "", source)
-        source = re.sub(r"\\n```\\s*$", "", source).strip()
+        source = re.split(r"(?im)^\s*<END>\s*$", source, maxsplit=1)[0].strip()
+        source = re.sub(r"^\s*```[a-zA-Z0-9_+-]*\s*\n", "", source)
+        source = re.sub(r"\n```\s*$", "", source).strip()
         if not source:
             raise NativeCodingError("Native model returned an empty source block")
         return language, source
