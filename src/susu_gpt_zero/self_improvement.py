@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 
 from .benchmark import run_benchmark
+from .control import emit_event
 from .data_quality import review_text, sha256_file, validate_manifest
 
 CATEGORIES = {"math", "programming", "chinese", "reasoning"}
@@ -153,14 +154,34 @@ def compare_and_promote(baseline: dict, candidate: dict, min_gain: float = 0.0,
                 "baseline": base_metrics["exact_match_accuracy"],
                 "candidate": new_metrics["exact_match_accuracy"],
             }
+    language_changes = {}
+    language_regressions = {}
+    for language, base_metrics in baseline.get("languages", {}).items():
+        new_metrics = candidate.get("languages", {}).get(language)
+        if new_metrics is None:
+            language_regressions[language] = "missing_language"
+            continue
+        delta = new_metrics["exact_match_accuracy"] - base_metrics["exact_match_accuracy"]
+        language_changes[language] = {
+            "baseline_accuracy": base_metrics["exact_match_accuracy"],
+            "candidate_accuracy": new_metrics["exact_match_accuracy"],
+            "absolute_gain": delta,
+        }
+        if -delta > max_category_drop:
+            language_regressions[language] = {
+                "baseline": base_metrics["exact_match_accuracy"],
+                "candidate": new_metrics["exact_match_accuracy"],
+            }
     gain = new_score - base_score
-    approved = gain >= min_gain and not regressions
+    approved = gain >= min_gain and not regressions and not language_regressions
     return {
         "promoted": approved,
         "baseline_accuracy": base_score,
         "candidate_accuracy": new_score,
         "absolute_gain": gain,
         "category_regressions": regressions,
+        "language_changes": language_changes,
+        "language_regressions": language_regressions,
         "reason": "promotion_gate_passed" if approved else "promotion_gate_failed",
     }
 
@@ -194,10 +215,13 @@ def main() -> None:
     parser.add_argument("--candidate-out", type=Path)
     parser.add_argument("--min-gain", type=float, default=0.0)
     parser.add_argument("--max-category-drop", type=float, default=0.0)
+    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
     args = parser.parse_args()
     args.work_dir.mkdir(parents=True, exist_ok=True)
 
+    emit_event(args.events_out, "benchmark_started", checkpoint=str(args.baseline))
     baseline_report = run_benchmark(args.baseline, args.benchmark)
+    emit_event(args.events_out, "benchmark_completed", overall=baseline_report.get("overall"), languages=baseline_report.get("languages", {}))
     (args.work_dir / "baseline-report.json").write_text(
         json.dumps(baseline_report, ensure_ascii=False, indent=2), encoding="utf-8")
     weak_areas = analyze_errors(baseline_report)
@@ -207,9 +231,15 @@ def main() -> None:
 
     if not args.approved_train_jsonl:
         if args.teacher_endpoint and args.teacher_model and os.getenv(args.teacher_api_key_env):
-            candidates = request_teacher_candidates(
-                args.teacher_endpoint, args.teacher_model, os.environ[args.teacher_api_key_env],
-                weak_areas, args.teacher_limit)
+            emit_event(args.events_out, "teacher_request_started", model=args.teacher_model, weak_areas=[x["category"] for x in weak_areas])
+            try:
+                candidates = request_teacher_candidates(
+                    args.teacher_endpoint, args.teacher_model, os.environ[args.teacher_api_key_env],
+                    weak_areas, args.teacher_limit)
+            except Exception as exc:
+                emit_event(args.events_out, "teacher_request_failed", error_type=type(exc).__name__, message=str(exc))
+                raise
+            emit_event(args.events_out, "teacher_request_succeeded", candidates=len(candidates))
             queue_report = build_review_queue(candidates, args.work_dir / "teacher-review-queue.jsonl")
             print(json.dumps({"teacher_review_queue": queue_report}, ensure_ascii=False, indent=2))
         else:
@@ -242,6 +272,7 @@ def main() -> None:
     candidate_eval = run_benchmark(candidate_path, args.benchmark)
     comparison = compare_and_promote(baseline_eval, candidate_eval,
                                      args.min_gain, args.max_category_drop)
+    emit_event(args.events_out, "promotion_decision", **comparison)
     (args.work_dir / "promotion-report.json").write_text(
         json.dumps(comparison, ensure_ascii=False, indent=2), encoding="utf-8")
     if comparison["promoted"]:
