@@ -27,6 +27,8 @@ def load_task(path: Path) -> dict:
 
 def evaluate_translation(task: dict, timeout_seconds: int = 8) -> dict:
     """Compare source and translated program output on identical stdin fixtures."""
+    if not isinstance(task.get("cases"), list) or not task["cases"]:
+        raise ValueError("translation task requires non-empty test cases")
     # stdin fixtures are deliberately not passed to arbitrary host processes.
     # This first implementation supports deterministic no-input examples only.
     if any(case.get("stdin", "") for case in task["cases"]):
