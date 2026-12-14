@@ -49,7 +49,7 @@ def test_programming_benchmark_requires_language_and_reports_per_language(tmp_pa
         {"category": "programming", "language": "cpp", "prompt": "sizeof", "reference": "4"},
         {"category": "programming", "language": "rust", "prompt": "ownership", "reference": "borrow"},
     ]
-    path.write_text("".join(json.dumps(x) + "\\n" for x in records), encoding="utf-8")
+    path.write_text("".join(json.dumps(x) + "\n" for x in records), encoding="utf-8")
     loaded = load_benchmark(path)
     report = score_predictions(loaded, ["3", "4", "borrow"])
     assert report["languages"]["python"]["exact_match_accuracy"] == 1.0
