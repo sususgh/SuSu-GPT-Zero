@@ -219,7 +219,7 @@ Artifacts include `baseline-report.json`, `error-analysis.json`, optional `teach
 
 Three focused labs extend the programming curriculum:
 
-1. **Cross-language translation** — task records specify source/target languages, a shared problem statement, both implementations and expected output fixtures. Both implementations must pass the same fixtures in the isolated runner. Initial task execution supports no-input programs; stdin fixtures are explicitly rejected until input plumbing is implemented.
+1. **Cross-language translation** — task records specify source/target languages, a shared problem statement, both implementations and expected output fixtures. Both implementations must pass the same fixtures in the isolated runner. The current cross-language translation task schema still supports no-input programs; the compiler runner now accepts stdin/stdout fixtures for the autonomous coding agent.
 2. **Compiler lab** — runs Python, JavaScript, C, C++, Java, Go and Rust in disposable Docker containers with networking disabled, read-only source mounts, dropped Linux capabilities, non-root UID, process/memory/CPU limits and timeouts. Docker must be installed. Pull and pin trusted compiler images before use; production deployment should pin image digests and use an additional hardened runtime (e.g. gVisor or Kata).
 3. **Bug injection and repair** — deterministic, explainable mutations generate faulty examples and preserve original source as the expected repair. Every generated example remains unapproved and ineligible for training until reviewed.
 
@@ -244,7 +244,7 @@ The native model must emit the structured format `LANGUAGE: <slug>` followed by 
 
 Important research limitation: the current TinyGPT is a small, randomly initialized baseline. Loading its checkpoint proves that its own weights participate in generation; it does not imply useful coding competence. The tokenizer must contain the prompt characters, and the model must have been trained on code/task-format examples. Out-of-vocabulary prompts and malformed generations fail explicitly. A successful single stdout fixture is only a smoke test, not a substitute for an independent unit-test suite.
 
-Native model output is always executed only by the isolated Docker compiler lab. Passing candidates are stored as unapproved review records; failed attempts remain available in the event log for analysis. Neither successful nor failed examples enter SFT automatically. Human review, provenance checks, and a separately approved training manifest remain mandatory. Teacher APIs remain optional curriculum/teaching aids and are not used by this native coding path.
+Native model output is always executed only by the isolated Docker compiler lab. The task JSON may include a `test_cases` array of independent `{stdin, stdout}` fixtures; every fixture must pass before a candidate is staged. Passing candidates are stored as unapproved review records. Full attempt histories, including source and compiler feedback, are written separately to `successes.jsonl` or `failures.jsonl` for analysis; neither store is automatically ingested into SFT. Neither successful nor failed examples enter SFT automatically. Human review, provenance checks, and a separately approved training manifest remain mandatory. Teacher APIs remain optional curriculum/teaching aids and are not used by this native coding path.
 
 ## Teacher-assisted learning boundary
 
