@@ -181,6 +181,61 @@ if start:
         st.rerun()
 
 st.divider()
+st.subheader("启动监督微调（SFT）")
+with st.form("start_sft"):
+    sft_base = st.text_input("SFT 基线检查点", value="checkpoints/susu-gpt-zero.pt")
+    sft_train = st.text_input("已审核训练 JSONL", value="data/approved_sft.jsonl")
+    sft_validation = st.text_input("独立验证 JSONL", value="data/sft_validation.jsonl")
+    sft_manifest = st.text_input("数据来源 Manifest（可选）", value="")
+    sft_output = st.text_input("SFT 检查点输出路径", value="checkpoints/susu-gpt-sft.pt")
+    sft_version = st.text_input("SFT 版本标签", value="0.7.0")
+    sft_steps = st.number_input("SFT 训练步数", min_value=1, max_value=100000, value=200, step=10)
+    sft_batch = st.number_input("SFT Batch size", min_value=1, max_value=256, value=4)
+    start_sft = st.form_submit_button("🧪 启动 SFT")
+if start_sft:
+    paths = [Path(value).expanduser() for value in (sft_base, sft_train, sft_validation)]
+    paths = [p if p.is_absolute() else (ROOT / p).resolve() for p in paths]
+    if not all(p.is_file() for p in paths):
+        st.error("基线检查点、训练 JSONL 或验证 JSONL 文件不存在。")
+    elif paths[1].resolve() == paths[2].resolve():
+        st.error("训练 JSONL 和验证 JSONL 必须是不同文件。")
+    else:
+        run_id = time.strftime("%Y%m%d-%H%M%S") + "-sft-" + uuid.uuid4().hex[:6]
+        run_dir = RUNS / run_id
+        run_dir.mkdir(parents=True)
+        control_path = run_dir / "control.json"
+        events_path = run_dir / "events.jsonl"
+        log_path = run_dir / "process.log"
+        write_control(control_path, "run")
+        output_path = Path(sft_output).expanduser()
+        if not output_path.is_absolute():
+            output_path = (ROOT / output_path).resolve()
+        command = [
+            sys.executable, "-m", "susu_gpt_zero.sft",
+            "--checkpoint", str(paths[0]), "--train-jsonl", str(paths[1]),
+            "--validation-jsonl", str(paths[2]), "--steps", str(int(sft_steps)),
+            "--batch-size", str(int(sft_batch)), "--version", sft_version,
+            "--out", str(output_path), "--control-file", str(control_path),
+            "--events-out", str(events_path),
+        ]
+        if sft_manifest.strip():
+            manifest_path = Path(sft_manifest).expanduser()
+            if not manifest_path.is_absolute():
+                manifest_path = (ROOT / manifest_path).resolve()
+            if not manifest_path.is_file():
+                st.error("Manifest 文件不存在。")
+                st.stop()
+            command.extend(["--manifest", str(manifest_path)])
+        with log_path.open("w", encoding="utf-8") as log:
+            process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        st.session_state["training_process"] = process
+        (run_dir / "pid.json").write_text(json.dumps({"pid": process.pid, "mode": "training"}), encoding="utf-8")
+        st.session_state["process_mode"] = "training"
+        st.session_state["run_dir"] = str(run_dir)
+        st.success(f"SFT 进程已启动，PID={process.pid}")
+        st.rerun()
+
+st.divider()
 st.subheader("教师 API 状态")
 teacher_configured = bool(os.getenv("SUSU_TEACHER_BASE_URL") and os.getenv("SUSU_TEACHER_MODEL") and os.getenv("SUSU_TEACHER_API_KEY"))
 st.metric("教师 API 配置", "已配置" if teacher_configured else "未配置")
