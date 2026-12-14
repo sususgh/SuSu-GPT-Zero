@@ -102,6 +102,32 @@ susu-gpt-benchmark --checkpoint .\\checkpoints\\susu-gpt-sft.pt --dataset .\\dat
 
 The report records checkpoint and dataset SHA-256 hashes, per-category sample counts, exact-match accuracy, character F1, and individual predictions. Exact match is intentionally strict; character F1 is only a surface-overlap diagnostic and does not establish semantic correctness. The current benchmark is a small-model research instrument, not a GPT-5/GPT-6 capability certification.
 
+## Polyglot Coding Lab
+
+Programming evaluation is language-aware. Every `programming` benchmark JSONL record must include a `language` slug. Reports include both programming-category metrics and per-language metrics.
+
+Initial language coverage:
+| Slug | Language |
+|---|---|
+| `python` | Python |
+| `c` / `cpp` | C / C++ |
+| `csharp` | C# |
+| `java` | Java |
+| `javascript` / `typescript` | JavaScript / TypeScript |
+| `go` / `rust` | Go / Rust |
+| `php` / `ruby` | PHP / Ruby |
+| `swift` / `kotlin` | Swift / Kotlin |
+| `sql` / `bash` | SQL / Bash |
+| `html_css` | HTML / CSS |
+
+Example:
+```json
+{"category":"programming","language":"cpp","prompt":"What does std::vector provide in C++?","reference":"A dynamically resizable sequence container."}
+{"category":"programming","language":"rust","prompt":"What is ownership in Rust?","reference":"A set of rules governing memory management."}
+```
+
+This first step adds language taxonomy and language-specific scoring. It does not claim the model already knows or can execute these languages. Compiler-backed execution, sandboxing, language-specific curriculum, code repair and cross-language translation are later milestones. Never execute untrusted generated code on the host; use isolated, resource-limited sandboxes.
+
 ## Teacher-assisted learning boundary
 
 Teacher responses are stored in a separate review queue. They are ineligible for training until a human explicitly sets both `human_approved` and `training_eligible` to true after checking correctness, provenance and safety. The repository currently provides the review data structure, not a connected teacher API client.
