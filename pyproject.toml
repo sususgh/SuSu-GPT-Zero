@@ -21,6 +21,7 @@ susu-gpt-infer = "susu_gpt_zero.infer:main"
 susu-gpt-sft = "susu_gpt_zero.sft:main"
 susu-gpt-stage-data = "susu_gpt_zero.collect:main"
 susu-gpt-benchmark = "susu_gpt_zero.benchmark:main"
+susu-gpt-improve = "susu_gpt_zero.self_improvement:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
