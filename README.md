@@ -128,6 +128,36 @@ susu-gpt-benchmark --checkpoint .\\checkpoints\\susu-gpt-sft.pt --dataset .\\dat
 
 The report records checkpoint and dataset SHA-256 hashes, per-category sample counts, exact-match accuracy, character F1, and individual predictions. Exact match is intentionally strict; character F1 is only a surface-overlap diagnostic and does not establish semantic correctness. The current benchmark is a small-model research instrument, not a GPT-5/GPT-6 capability certification.
 
+## Autonomous Coding Agent
+
+The guarded agent loop is available as susu-gpt-agent. Its orchestration API accepts a planner callback and a repair callback, so a model adapter can be connected without coupling the agent to a specific teacher provider.
+
+The loop is:
+1. Receive a task with acceptance criteria and an optional required language.
+2. Ask the planner adapter to choose a supported language and produce source code.
+3. Execute only through the disposable Docker sandbox in compiler_lab.
+4. Pass compiler/runtime output to the repair adapter for a bounded number of repair attempts.
+5. If the acceptance output matches, stage a programming SFT candidate in JSONL with human_approved=false, training_eligible=false, and approved_for_training=false.
+6. If it does not pass, retain the failure diagnostics in the event log and mark the task for human review.
+
+CLI smoke-test mode uses a supplied source file and intentionally has no model-backed repair adapter. It validates sandbox execution and candidate staging; it is not an autonomous model integration:
+
+\`\`\`powershell
+susu-gpt-agent --task .\\examples\\coding-task.json --source .\\examples\\hello.py
+\`\`\`
+
+Example task:
+\`\`\`json
+{"task_id":"hello-python","description":"Print Hello SuSu","acceptance_stdout":"Hello SuSu\\n","language":"python","max_repair_attempts":2,"timeout_seconds":8}
+\`\`\`
+
+The Python API is the integration point for an actual model:
+- planner(task) -> (language, source_code)
+- repairer(task, source_code, sandbox_result, attempt) -> (repaired_source, diagnosis)
+- run_agent(...) -> AgentResult
+
+The agent does not silently trust teacher/model output. It does not execute generated code on the host. A passing program only creates an unapproved candidate; a human must review correctness, provenance, licensing and safety before training.
+
 ## Polyglot Coding Lab
 
 Programming evaluation is language-aware. Every `programming` benchmark JSONL record must include a `language` slug. Reports include both programming-category metrics and per-language metrics.
