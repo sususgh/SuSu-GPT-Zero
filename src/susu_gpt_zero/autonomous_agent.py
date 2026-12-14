@@ -83,6 +83,8 @@ def run_agent(
         raise ValueError(f"planner selected unsupported language: {language}")
     if task.language and language != task.language:
         raise ValueError("planner language conflicts with the task's required language")
+    # Keep the model's language decision available to its repair callback.
+    task._selected_language = language
     if not isinstance(source, str) or not source.strip():
         raise ValueError("planner returned empty source code")
 
@@ -152,24 +154,40 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", type=Path, required=True,
                         help="JSON task with task_id, description, acceptance_stdout, language")
-    parser.add_argument("--source", type=Path, required=True,
-                        help="Initial generated source file; model adapter supplies this in production")
+    parser.add_argument("--source", type=Path,
+                        help="Initial source file for sandbox-only smoke-test mode")
+    parser.add_argument("--checkpoint", type=Path,
+                        help="Use this SuSu GPT checkpoint for native planning and repair")
+    parser.add_argument("--max-new-tokens", type=int, default=384)
     parser.add_argument("--candidate-queue", type=Path, default=Path("data/review/coding_candidates.jsonl"))
     parser.add_argument("--events", type=Path, default=Path("runs/coding-agent/events.jsonl"))
     args = parser.parse_args()
     task_data = json.loads(args.task.read_text(encoding="utf-8"))
     task = CodingTask(**task_data)
-    source = args.source.read_text(encoding="utf-8")
 
-    def planner(_task: CodingTask) -> tuple[str, str]:
-        if not _task.language:
-            raise SystemExit("CLI smoke-test mode requires an explicit task language.")
-        return _task.language, source
+    if args.checkpoint:
+        if args.source:
+            parser.error("--checkpoint and --source are mutually exclusive")
+        from .native_coding_brain import NativeCodingBrain
+        brain = NativeCodingBrain(args.checkpoint, max_new_tokens=args.max_new_tokens)
+        planner, repairer = brain.plan, brain.repair
+        print(f"Native SuSu GPT checkpoint loaded: {brain.checkpoint} (version={brain.model_version})")
+    else:
+        if not args.source:
+            parser.error("provide --checkpoint for native mode or --source for smoke-test mode")
+        if not task.language:
+            parser.error("smoke-test mode requires an explicit task language")
+        source = args.source.read_text(encoding="utf-8")
 
-    def no_repair(_task: CodingTask, current: str, execution: dict, attempt: int):
-        return current, f"No model repair adapter configured (attempt {attempt}); last result={execution.get('status')}."
+        def planner(_task: CodingTask) -> tuple[str, str]:
+            return _task.language, source
 
-    result = run_agent(task, planner=planner, repairer=no_repair,
+        def no_repair(_task: CodingTask, current: str, execution: dict, attempt: int):
+            return current, f"No model repair adapter configured (attempt {attempt}); last result={execution.get('status')}."
+
+        repairer = no_repair
+
+    result = run_agent(task, planner=planner, repairer=repairer,
                        candidate_queue=args.candidate_queue, event_log=args.events)
     print(json.dumps(asdict(result), ensure_ascii=False, indent=2))
     raise SystemExit(0 if result.status == "passed" else 1)
