@@ -159,6 +159,21 @@ Training starts only when a separate approved dataset and verified manifest are 
 
 Artifacts include `baseline-report.json`, `error-analysis.json`, optional `teacher-review-queue.jsonl`, `promotion-report.json`, and `active-version.json`. This is a conservative first orchestration loop. Exact-match scoring is a limited proxy; production promotion should use larger, contamination-controlled test sets, confidence intervals, task-specific execution tests and human review.
 
+## Code Intelligence Lab
+
+Three focused labs extend the programming curriculum:
+
+1. **Cross-language translation** — task records specify source/target languages, a shared problem statement, both implementations and expected output fixtures. Both implementations must pass the same fixtures in the isolated runner. Initial task execution supports no-input programs; stdin fixtures are explicitly rejected until input plumbing is implemented.
+2. **Compiler lab** — runs Python, JavaScript, C, C++, Java, Go and Rust in disposable Docker containers with networking disabled, read-only source mounts, dropped Linux capabilities, non-root UID, process/memory/CPU limits and timeouts. Docker must be installed. Pull and pin trusted compiler images before use; production deployment should pin image digests and use an additional hardened runtime (e.g. gVisor or Kata).
+3. **Bug injection and repair** — deterministic, explainable mutations generate faulty examples and preserve original source as the expected repair. Every generated example remains unapproved and ineligible for training until reviewed.
+
+Run a source file in the sandbox:
+```powershell
+susu-gpt-code-run --language cpp --source .\\examples\\main.cpp --timeout 8
+```
+
+Compiler execution is never performed directly on the host. Do not mount credentials, home directories, Docker sockets, or network access into compiler containers. The current mutation catalogue is intentionally small and should expand with unit-test-backed examples. Translation task JSON uses `task_id`, `specification`, `source_language`, `target_language`, `source_code`, `target_code`, and `cases` (each case has expected `stdout`).
+
 ## Teacher-assisted learning boundary
 
 Teacher responses can be requested through the optional OpenAI-compatible HTTPS client in the Self-Improvement Engine. They are stored in a separate review queue and are never eligible for training until a human checks correctness, provenance, privacy and safety, then creates a separately approved dataset with a matching SHA-256 manifest.
