@@ -230,6 +230,22 @@ susu-gpt-code-run --language cpp --source .\\examples\\main.cpp --timeout 8
 
 Compiler execution is never performed directly on the host. Do not mount credentials, home directories, Docker sockets, or network access into compiler containers. The current mutation catalogue is intentionally small and should expand with unit-test-backed examples. Translation task JSON uses `task_id`, `specification`, `source_language`, `target_language`, `source_code`, `target_code`, and `cases` (each case has expected `stdout`).
 
+
+## Native SuSu GPT Coding Brain
+
+The autonomous coding agent can now load a local SuSu GPT checkpoint directly with `--checkpoint`. The checkpoint's own Transformer weights generate the initial language/source response and then receive compiler/runtime stdout and stderr for bounded repair attempts. No teacher endpoint is called and there is no silent fallback to an external model.
+
+Example:
+```powershell
+susu-gpt-agent --task .\\examples\\coding-task.json --checkpoint .\\checkpoints\\susu-gpt-zero.pt --max-new-tokens 384
+```
+
+The native model must emit the structured format `LANGUAGE: <slug>` followed by `SOURCE:` and a complete program, ending with `<END>`. Supported native coding languages currently align with the compiler lab: Python, JavaScript, C, C++, Java, Go and Rust. If the task specifies a language, the model's selection must match it. The model's selected language is retained for repair prompts.
+
+Important research limitation: the current TinyGPT is a small, randomly initialized baseline. Loading its checkpoint proves that its own weights participate in generation; it does not imply useful coding competence. The tokenizer must contain the prompt characters, and the model must have been trained on code/task-format examples. Out-of-vocabulary prompts and malformed generations fail explicitly. A successful single stdout fixture is only a smoke test, not a substitute for an independent unit-test suite.
+
+Native model output is always executed only by the isolated Docker compiler lab. Passing candidates are stored as unapproved review records; failed attempts remain available in the event log for analysis. Neither successful nor failed examples enter SFT automatically. Human review, provenance checks, and a separately approved training manifest remain mandatory. Teacher APIs remain optional curriculum/teaching aids and are not used by this native coding path.
+
 ## Teacher-assisted learning boundary
 
 Teacher responses can be requested through the optional OpenAI-compatible HTTPS client in the Self-Improvement Engine. They are stored in a separate review queue and are never eligible for training until a human checks correctness, provenance, privacy and safety, then creates a separately approved dataset with a matching SHA-256 manifest.
@@ -245,7 +261,7 @@ Teacher responses can be requested through the optional OpenAI-compatible HTTPS 
 - [x] Teacher-response review queue with no automatic training ingestion.
 - [x] Evidence-led curriculum planner for selecting weak benchmark areas.
 - [x] Basic inference CLI and Streamlit monitoring dashboard.
-- [ ] Execute CI for the latest branch head and fix any failures before merge.
+- [ ] Execute CI for the latest branch head and fix any failures before merge.\n- [x] Add a native checkpoint-backed coding planner/repair adapter; validate competence separately with held-out coding benchmarks.
 - [ ] Curate large, rights-cleared Chinese/English corpora and independent test sets.
 - [x] Implement response-only supervised fine-tuning from a scratch-trained checkpoint, with a separate held-out instruction set and provenance hashes.
 - [x] Add an optional OpenAI-compatible teacher API client behind explicit environment configuration; provider-side rate limits still apply.
