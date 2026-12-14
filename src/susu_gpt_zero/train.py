@@ -7,7 +7,7 @@ from pathlib import Path
 
 import torch
 
-from .data_quality import sha256_file, validate_corpus, validate_manifest
+from .control import emit_event, wait_if_paused\nfrom .data_quality import sha256_file, validate_corpus, validate_manifest
 from .evaluation import estimate_loss
 from .model import TinyGPT
 from .tokenizer import CharTokenizer, ChineseTokenizer
@@ -34,7 +34,7 @@ def main() -> None:
     parser.add_argument("--resume", type=Path, help="Resume from a compatible SuSu-GPT-Zero checkpoint")
     parser.add_argument("--out", type=Path, default=Path("checkpoints/susu-gpt-zero.pt"))
     parser.add_argument("--metrics-out", type=Path, help="JSONL metrics log; defaults beside checkpoint")
-    parser.add_argument("--version", default="0.1.0", help="Human-readable experiment version")
+    parser.add_argument("--version", default="0.1.0", help="Human-readable experiment version")\n    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")\n    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
     args = parser.parse_args()
 
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1 or args.eval_batches < 1:
@@ -123,7 +123,7 @@ def main() -> None:
         "optimizer_state": optimizer.state_dict(),
         "config": config,
         "tokenizer": tokenizer.to_dict(),
-        "step": start_step + args.steps,
+        "step": start_step + completed_steps,
         "metrics": final_metrics,
         "version": args.version,
         "training": {
@@ -136,7 +136,7 @@ def main() -> None:
     }
     torch.save(checkpoint_payload, args.out)
     register_checkpoint(args.out, args.version, config, final_metrics, metrics_path)
-    print(f"checkpoint saved: {args.out}")
+    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)\n    print(f"checkpoint saved: {args.out}")
     print(f"metrics log: {metrics_path}")
     print("Weights were initialized from scratch; this checkpoint contains only this run's learned weights.")
     print("This small baseline is an educational research model, not a general-purpose assistant.")
