@@ -9,7 +9,7 @@ from susu_gpt_zero.tokenizer import ChineseTokenizer
 
 
 def test_sft_masks_instruction_and_trains_response_only():
-    tokenizer = ChineseTokenizer.from_text("### Instruction:\\n问候\\n### Response:\\n你好世界")
+    tokenizer = ChineseTokenizer.from_text("### Instruction:\n问候\n### Response:\n你好世界")
     inputs, labels = encode_sft_record(
         {"prompt": "问候", "response": "你好世界"}, tokenizer, block_size=64
     )
@@ -31,7 +31,7 @@ def test_load_jsonl_rejects_missing_response(tmp_path: Path):
 
 def test_sft_cli_creates_auditable_checkpoint(tmp_path: Path):
     tokenizer = ChineseTokenizer.from_text(
-        "### Instruction:\\n问题答案验证训练中文文本数据编程数学\\n### Response:\\n"
+        "### Instruction:\n问题答案验证训练中文文本数据编程数学\n### Response:\n"
     )
     config = {"vocab_size": len(tokenizer.vocabulary), "block_size": 32,
               "width": 8, "layers": 1, "heads": 2}
@@ -47,11 +47,11 @@ def test_sft_cli_creates_auditable_checkpoint(tmp_path: Path):
     train = tmp_path / "train.jsonl"
     validation = tmp_path / "validation.jsonl"
     train.write_text(
-        "".join(json.dumps({"prompt": f"问题{i}", "response": f"答案{i}"}, ensure_ascii=False) + "\\n" for i in range(4)),
+        "".join(json.dumps({"prompt": f"问题{i}", "response": f"答案{i}"}, ensure_ascii=False) + "\n" for i in range(4)),
         encoding="utf-8",
     )
     validation.write_text(
-        "".join(json.dumps({"prompt": f"验证问题{i}", "response": f"验证答案{i}"}, ensure_ascii=False) + "\\n" for i in range(2)),
+        "".join(json.dumps({"prompt": f"验证问题{i}", "response": f"验证答案{i}"}, ensure_ascii=False) + "\n" for i in range(2)),
         encoding="utf-8",
     )
     output = tmp_path / "sft.pt"
