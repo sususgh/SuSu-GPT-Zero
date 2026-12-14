@@ -38,8 +38,6 @@ def main() -> None:
     parser.add_argument("--version", default="0.1.0", help="Human-readable experiment version")
     parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")
     parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
-    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")
-    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
     args = parser.parse_args()
 
     if args.steps < 1 or args.batch_size < 1 or args.eval_interval < 1 or args.eval_batches < 1:
@@ -118,8 +116,8 @@ def main() -> None:
                 **final_metrics, "version": args.version,
             }
             with metrics_path.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, ensure_ascii=False) + "
-")
+                stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
+            emit_event(args.events_out, "training_metric", **record)
             print(
                 f"step {step:6d} | batch_loss {loss.item():.4f} | "
                 f"val_loss {final_metrics['validation_loss']:.4f} | "
@@ -147,7 +145,6 @@ def main() -> None:
     }
     torch.save(checkpoint_payload, args.out)
     register_checkpoint(args.out, args.version, config, final_metrics, metrics_path)
-    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)
     emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)
     print(f"checkpoint saved: {args.out}")
     print(f"metrics log: {metrics_path}")
