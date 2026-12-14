@@ -118,8 +118,8 @@ def run_agent(
             "returncode": 0 if passed else next(
                 (result.get("returncode") for result, ok in zip(case_results, case_checks) if not ok), 1
             ),
-            "stdout": "\\n".join(result.get("stdout", "") for result in case_results),
-            "stderr": "\\n".join(result.get("stderr", "") for result in case_results),
+            "stdout": "\n".join(result.get("stdout", "") for result in case_results),
+            "stderr": "\n".join(result.get("stderr", "") for result in case_results),
             "sandbox": "docker-network-disabled",
             "cases": [
                 {"index": index, "passed": ok, "expected_stdout": fixtures[index]["stdout"],
