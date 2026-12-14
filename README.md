@@ -128,6 +128,37 @@ Example:
 
 This first step adds language taxonomy and language-specific scoring. It does not claim the model already knows or can execute these languages. Compiler-backed execution, sandboxing, language-specific curriculum, code repair and cross-language translation are later milestones. Never execute untrusted generated code on the host; use isolated, resource-limited sandboxes.
 
+## Self-Improvement Engine
+
+The orchestration command connects benchmark diagnosis, optional teacher-assisted candidate generation, human review, SFT, challenger evaluation and gated version promotion.
+
+### 1. Diagnose and optionally request teacher candidates
+
+Configure an OpenAI-compatible provider through environment variables (never put API keys in source files or command history):
+
+```powershell
+$env:SUSU_TEACHER_BASE_URL = "https://your-provider.example/v1"
+$env:SUSU_TEACHER_MODEL = "your-model-id"
+$env:SUSU_TEACHER_API_KEY = "your-secret"
+susu-gpt-improve --baseline .\\checkpoints\\susu-gpt-zero.pt --benchmark .\\data\\benchmark_test.jsonl --work-dir .\\self_improvement
+```
+
+The engine writes a baseline report, ranks weak benchmark categories and, if configured, asks the teacher for new original examples. It stores proposals in `teacher-review-queue.jsonl`. Teacher output is untrusted: candidates are deduplicated and quality-flagged, but never auto-approved.
+
+### 2. Human approval gate
+
+Review each proposal for correctness, rights/provenance, privacy and safety. Create a separate approved SFT JSONL containing only accepted `prompt`/`response` records. Create a manifest with the required fields `dataset_name`, `source`, `license`, `sha256`, `approved_for_training: true`, `pii_reviewed: true`, and `human_reviewed: true`. The SHA-256 must match the approved JSONL file. Keep SFT validation and benchmark files separate.
+
+### 3. Train, compare and promote
+
+```powershell
+susu-gpt-improve --baseline .\\checkpoints\\susu-gpt-zero.pt --benchmark .\\data\\benchmark_test.jsonl --work-dir .\\self_improvement --approved-train-jsonl .\\data\\approved_sft.jsonl --approved-manifest .\\data\\approved_sft.manifest.json --validation-jsonl .\\data\\sft_validation.jsonl --train-steps 200 --batch-size 4 --version 0.5.0 --min-gain 0.01 --max-category-drop 0
+```
+
+Training starts only when a separate approved dataset and verified manifest are supplied. The engine creates a candidate checkpoint, evaluates baseline and candidate on the same held-out benchmark, and writes a promotion report. The default policy requires an overall exact-match gain and no category regression. Only a passing candidate updates `active-version.json`; the baseline checkpoint is never overwritten.
+
+Artifacts include `baseline-report.json`, `error-analysis.json`, optional `teacher-review-queue.jsonl`, `promotion-report.json`, and `active-version.json`. This is a conservative first orchestration loop. Exact-match scoring is a limited proxy; production promotion should use larger, contamination-controlled test sets, confidence intervals, task-specific execution tests and human review.
+
 ## Teacher-assisted learning boundary
 
 Teacher responses are stored in a separate review queue. They are ineligible for training until a human explicitly sets both `human_approved` and `training_eligible` to true after checking correctness, provenance and safety. The repository currently provides the review data structure, not a connected teacher API client.
