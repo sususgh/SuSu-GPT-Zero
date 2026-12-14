@@ -4,15 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "susu-gpt-zero"
-version = "0.1.0"
+version = "0.3.0"
 description = "A from-scratch, randomly initialized language-model research prototype"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 dependencies = ["torch>=2.2"]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+ui = ["streamlit>=1.37"]
+
 [project.scripts]
 susu-gpt-train = "susu_gpt_zero.train:main"
+susu-gpt-infer = "susu_gpt_zero.infer:main"
+susu-gpt-sft = "susu_gpt_zero.sft:main"
+susu-gpt-stage-data = "susu_gpt_zero.collect:main"
+susu-gpt-benchmark = "susu_gpt_zero.benchmark:main"
+susu-gpt-improve = "susu_gpt_zero.self_improvement:main"
+susu-gpt-code-run = "susu_gpt_zero.compiler_lab:main"
+susu-gpt-agent = "susu_gpt_zero.autonomous_agent:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
