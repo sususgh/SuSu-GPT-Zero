@@ -7,7 +7,6 @@ from susu_gpt_zero.bug_lab import create_repair_example, inject_bug
 
 def test_compiler_runner_supports_multiple_languages_and_is_sandboxed():
     assert {"python", "cpp", "c", "java", "go", "rust", "javascript"} <= set(LANGUAGE_RUNNERS)
-    assert run_code("unknown", "print(1)") if False else True
     with pytest.raises(ValueError, match="unsupported"):
         run_code("unknown", "print(1)")
 
