@@ -62,8 +62,17 @@ def live_monitor():
     latest = metrics[-1] if metrics else {}
     state = read_json(control_path, {"command": "run"})
     proc = st.session_state.get("training_process")
-    running = proc is not None and proc.poll() is None
-    controllable = running and st.session_state.get("process_mode", "training") == "training"
+    process_meta = read_json(run_dir / "pid.json", {})
+    if proc is not None:
+        running = proc.poll() is None
+    else:
+        try:
+            os.kill(int(process_meta.get("pid", -1)), 0)
+            running = int(process_meta.get("pid", -1)) > 0
+        except (OSError, ValueError, TypeError):
+            running = False
+    process_mode = st.session_state.get("process_mode", process_meta.get("mode", "training"))
+    controllable = running and process_mode == "training"
     status = "运行中" if running and state.get("command") == "run" else (
         "已暂停" if running and state.get("command") == "pause" else
         "正在停止" if running and state.get("command") == "stop" else
@@ -165,6 +174,7 @@ if start:
         with log_path.open("w", encoding="utf-8") as log:
             process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
         st.session_state["training_process"] = process
+        (run_dir / "pid.json").write_text(json.dumps({"pid": process.pid, "mode": "training"}), encoding="utf-8")
         st.session_state["process_mode"] = "training"
         st.session_state["run_dir"] = str(run_dir)
         st.success(f"训练进程已启动，PID={process.pid}")
@@ -210,6 +220,7 @@ if run_improvement:
         with log_path.open("w", encoding="utf-8") as log:
             process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
         st.session_state["training_process"] = process
+        (run_dir / "pid.json").write_text(json.dumps({"pid": process.pid, "mode": "improvement"}), encoding="utf-8")
         st.session_state["process_mode"] = "improvement"
         st.session_state["run_dir"] = str(run_dir)
         st.success(f"自主改进诊断已启动，PID={process.pid}")
