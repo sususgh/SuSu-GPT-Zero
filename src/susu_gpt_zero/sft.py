@@ -8,7 +8,8 @@ import random
 
 import torch
 
-from .control import emit_event, wait_if_paused\nfrom .data_quality import sha256_file, validate_manifest
+from .control import emit_event, wait_if_paused
+from .data_quality import sha256_file, validate_manifest
 from .model import TinyGPT
 from .tokenizer import tokenizer_from_dict
 from .versions import register_checkpoint
@@ -40,7 +41,10 @@ def load_jsonl(path: Path) -> list[dict[str, str]]:
 
 def encode_sft_record(record: dict[str, str], tokenizer, block_size: int) -> tuple[list[int], list[int]]:
     """Return input ids and next-token labels; prompt targets are masked with -100."""
-    prefix = f"### Instruction:\n{record['prompt']}\n### Response:\n"
+    prefix = f"### Instruction:
+{record['prompt']}
+### Response:
+"
     prompt_ids = tokenizer.encode(prefix)
     answer_ids = tokenizer.encode(record["response"])
     if not answer_ids:
@@ -106,7 +110,11 @@ def main() -> None:
     parser.add_argument("--eval-interval", type=int, default=25)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--version", default="0.4.0")
-    parser.add_argument("--out", type=Path, default=Path("checkpoints/susu-gpt-sft.pt"))\n    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")\n    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
+    parser.add_argument("--out", type=Path, default=Path("checkpoints/susu-gpt-sft.pt"))
+    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")
+    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
+    parser.add_argument("--control-file", type=Path, help="Optional JSON control file for pause/resume/stop")
+    parser.add_argument("--events-out", type=Path, help="Optional JSONL event stream for the Control Center")
     args = parser.parse_args()
     if min(args.steps, args.batch_size, args.eval_interval) < 1 or args.lr <= 0:
         parser.error("steps, batch-size, eval-interval and learning rate must be positive")
@@ -135,7 +143,11 @@ def main() -> None:
     metrics_path.write_text("", encoding="utf-8")
 
     final_metrics: dict[str, float] = {}
+    emit_event(args.events_out, "training_started", mode="sft", version=args.version, total_steps=args.steps, device=device)
+    completed_steps = 0
     for step in range(1, args.steps + 1):
+        if not wait_if_paused(args.control_file, args.events_out):
+            break
         model.train()
         indices = torch.randint(0, len(train_examples), (args.batch_size,)).tolist()
         x, y = make_batch([train_examples[index] for index in indices], pad_id, device)
@@ -146,6 +158,7 @@ def main() -> None:
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
+        completed_steps += 1
 
         if step == 1 or step % args.eval_interval == 0 or step == args.steps:
             final_metrics = evaluate(model, validation_examples, pad_id, args.batch_size, device)
@@ -155,7 +168,8 @@ def main() -> None:
                 "version": args.version, "objective": "response_only_supervised_finetuning",
             }
             with metrics_path.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+                stream.write(json.dumps(record, ensure_ascii=False) + "
+")
             print(f"step {step:5d} | sft_loss {loss.item():.4f} | val_loss {final_metrics['validation_loss']:.4f} | val_acc {final_metrics['validation_accuracy']:.4f}")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -184,7 +198,9 @@ def main() -> None:
     }
     torch.save(payload, args.out)
     register_checkpoint(args.out, args.version, config, final_metrics, metrics_path)
-    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)\n    print(f"SFT checkpoint saved: {args.out}")
+    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)
+    emit_event(args.events_out, "training_stopped" if completed_steps < args.steps else "training_completed", completed_steps=completed_steps, checkpoint=str(args.out), metrics=final_metrics)
+    print(f"SFT checkpoint saved: {args.out}")
     print("Only response tokens contribute to the supervised loss; base weights originated from the supplied scratch-trained checkpoint.")
 
 
