@@ -204,6 +204,12 @@ if promotion_files:
         promoted = report.get("promoted", False)
         with st.expander(f"{'✅ 晋级' if promoted else '⛔ 未晋级'} · {report_path.parent.name}"):
             st.json(report)
+            if report.get("language_changes"):
+                st.write("各编程语言能力变化（Benchmark Exact Match）：")
+                st.dataframe([{"语言": k, "旧准确率": v.get("baseline_accuracy"), "新准确率": v.get("candidate_accuracy"), "变化": v.get("absolute_gain")} for k, v in report["language_changes"].items()], use_container_width=True, hide_index=True)
+            if report.get("language_regressions"):
+                st.write("编程语言退步原因：")
+                st.json(report["language_regressions"])
             if report.get("category_regressions"):
                 st.write("退步原因：以下类别出现回退或缺失。")
                 st.json(report["category_regressions"])
