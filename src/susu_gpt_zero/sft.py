@@ -41,10 +41,7 @@ def load_jsonl(path: Path) -> list[dict[str, str]]:
 
 def encode_sft_record(record: dict[str, str], tokenizer, block_size: int) -> tuple[list[int], list[int]]:
     """Return input ids and next-token labels; prompt targets are masked with -100."""
-    prefix = f"### Instruction:
-{record['prompt']}
-### Response:
-"
+    prefix = f"### Instruction:\n{record['prompt']}\n### Response:\n"
     prompt_ids = tokenizer.encode(prefix)
     answer_ids = tokenizer.encode(record["response"])
     if not answer_ids:
@@ -167,7 +164,7 @@ def main() -> None:
                 "version": args.version, "objective": "response_only_supervised_finetuning",
             }
             with metrics_path.open("a", encoding="utf-8") as stream:
-                stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             emit_event(args.events_out, "training_metric", **record)
             print(f"step {step:5d} | sft_loss {loss.item():.4f} | val_loss {final_metrics['validation_loss']:.4f} | val_acc {final_metrics['validation_accuracy']:.4f}")
 
