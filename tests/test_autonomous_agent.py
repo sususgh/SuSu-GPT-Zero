@@ -6,7 +6,7 @@ from susu_gpt_zero import autonomous_agent as agent
 def test_agent_stages_only_passing_code_and_never_auto_approves(tmp_path, monkeypatch):
     calls = []
 
-    def fake_run(language, source, timeout_seconds):
+    def fake_run(language, source, timeout_seconds, input_text=""):
         calls.append((language, source))
         return {
             "status": "passed",
@@ -79,3 +79,32 @@ def test_agent_rejects_planner_language_conflict(tmp_path):
         assert "conflicts" in str(exc)
     else:
         raise AssertionError("expected language conflict to be rejected")
+
+
+
+def test_agent_runs_every_independent_fixture_and_logs_success(tmp_path, monkeypatch):
+    seen_inputs = []
+
+    def fake_run(language, source, timeout_seconds, input_text=""):
+        seen_inputs.append(input_text)
+        output = {"one": "1\\n", "two": "2\\n"}[input_text]
+        return {"status": "passed", "stdout": output, "stderr": "", "returncode": 0}
+
+    monkeypatch.setattr(agent, "run_code", fake_run)
+    task = agent.CodingTask(
+        task_id="multi-case", description="echo input", acceptance_stdout="",
+        language="python",
+        test_cases=[{"stdin": "one", "stdout": "1\\n"},
+                    {"stdin": "two", "stdout": "2\\n"}],
+    )
+    success_log = tmp_path / "successes.jsonl"
+    result = agent.run_agent(
+        task, planner=lambda _: ("python", "print(input())"),
+        repairer=lambda *_: (_ for _ in ()).throw(AssertionError("no repair expected")),
+        candidate_queue=tmp_path / "candidates.jsonl", success_log=success_log,
+    )
+    assert result.status == "passed"
+    assert seen_inputs == ["one", "two"]
+    record = json.loads(success_log.read_text(encoding="utf-8"))
+    assert len(record["attempt_history"][0]["execution"]["cases"]) == 2
+    assert record["training_eligible"] is False
