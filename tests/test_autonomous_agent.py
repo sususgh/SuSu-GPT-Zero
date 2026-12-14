@@ -58,10 +58,15 @@ def test_agent_bounds_repairs_and_does_not_stage_failed_code(tmp_path, monkeypat
         planner=lambda _: ("python", "print('broken')"),
         repairer=repairer,
         candidate_queue=tmp_path / "candidates.jsonl",
+        failure_log=tmp_path / "failures.jsonl",
     )
     assert result.status == "needs_human_review"
     assert repairs == [1]
     assert not (tmp_path / "candidates.jsonl").exists()
+    failed_record = json.loads((tmp_path / "failures.jsonl").read_text(encoding="utf-8"))
+    assert failed_record["attempts"] == 1
+    assert len(failed_record["attempt_history"]) == 2
+    assert failed_record["training_eligible"] is False
 
 
 def test_agent_rejects_planner_language_conflict(tmp_path):
